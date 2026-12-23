@@ -2,6 +2,7 @@ import { exports } from "cloudflare:workers";
 import { handleAuth } from "./auth.ts";
 import { handleStripeWebhook } from "./billing.ts";
 import { handleMcp } from "./mcp.ts";
+import { handlePage } from "./pages.ts";
 import { handleInbound, handleIngest, handlePlatform } from "./platform.ts";
 import { CAUSES, type FaultCause } from "../src/core/types.ts";
 
@@ -17,6 +18,7 @@ const fail = (status: number, error: string) => Response.json({ error }, { statu
 async function handle(request: Request, env: Env): Promise<Response> {
   const url = new URL(request.url);
   if (url.pathname === "/mcp") return handleMcp(request, env, url);
+  if (!url.pathname.startsWith("/api/")) return handlePage(request, env, url);
   const path = url.pathname.split("/").slice(2);
   const [resource, id, action] = path;
   if (resource === "v1" && id === "events" && path.length === 2) return handleIngest(request, env);

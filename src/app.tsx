@@ -2,7 +2,7 @@ import { Search } from "lucide-react";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { Palette } from "@/components/palette.tsx";
 import { Wordmark } from "@/components/wordmark.tsx";
-import { PAGES, REPO } from "@/lib/pages.ts";
+import { PAGES, REPO, tabTitle } from "@/lib/pages.ts";
 import { Link, usePath } from "@/lib/router.tsx";
 import { useWorkspace } from "@/lib/use-workspace.ts";
 import { Login } from "@/pages/app/login.tsx";
@@ -17,6 +17,7 @@ import { Privacy } from "@/pages/privacy.tsx";
 import { Reliability } from "@/pages/reliability.tsx";
 import { Security } from "@/pages/security.tsx";
 import { Status } from "@/pages/status.tsx";
+import { Terms } from "@/pages/terms.tsx";
 import { UseCases } from "@/pages/use-cases.tsx";
 
 // Visitors who only read the site don't download the dashboard.
@@ -25,7 +26,6 @@ const PlatformApp = lazy(() => import("@/pages/app/index.tsx").then((m) => ({ de
 const HEADER = ["/console", "/use-cases", "/docs", "/reliability", "/pricing"];
 const page = (href: string) => PAGES.find((p) => p.href === href);
 const PUBLIC = () => HEADER.map((href) => page(href)!);
-const TITLES: Record<string, string> = { "/login": "Sign in", "/join": "Join a team" };
 
 export function App() {
   const path = usePath().replace(/(.)\/$/, "$1");
@@ -34,15 +34,13 @@ export function App() {
   const [going, setGoing] = useState(false);
   const bare = inApp || path === "/login" || path === "/join";
   useEffect(() => {
-    const known = page(path);
-    const title = known?.title ?? known?.name ?? TITLES[path] ?? (inApp ? "Project" : "Page not found");
-    document.title = path === "/" ? title : `${title} | Relais`;
-  }, [path, inApp]);
+    document.title = tabTitle(path);
+  }, [path]);
 
   const PAGE: Record<string, () => React.ReactNode> = {
     "/": () => <Home {...workspace} />, "/console": () => <Console {...workspace} />,
     "/use-cases": () => <UseCases />, "/pricing": () => <Pricing />, "/docs": () => <Docs />, "/docs/mcp": () => <McpDocs />,
-    "/compare": () => <Compare />, "/reliability": () => <Reliability />, "/security": () => <Security />, "/privacy": () => <Privacy />,
+    "/compare": () => <Compare />, "/reliability": () => <Reliability />, "/security": () => <Security />, "/privacy": () => <Privacy />, "/terms": () => <Terms />,
     "/status": () => <Status />, "/login": () => <Login />, "/join": () => <Join />,
   };
   return (

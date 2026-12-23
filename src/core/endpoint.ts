@@ -4,7 +4,7 @@ const PRIVATE_SUFFIXES = ["localhost", "local", "internal", "lan", "home", "corp
  * Refuses addresses that could turn the relay against private services.
  * Cloudflare also blocks names that resolve to private ranges, which can't be known from the text alone.
  */
-export function checkEndpoint(input: string, ownHost: string, local: boolean): { url: string } | { error: string } {
+export function checkEndpoint(input: string, ownHosts: readonly string[], local: boolean): { url: string } | { error: string } {
   if (input.length > 2000 || !URL.canParse(input)) return { error: "Enter a full address, such as https://api.example.com/webhooks." };
   const url = new URL(input);
   url.hash = "";
@@ -17,6 +17,6 @@ export function checkEndpoint(input: string, ownHost: string, local: boolean): {
   if (!host.includes(".") || PRIVATE_SUFFIXES.some((s) => host === s || host.endsWith(`.${s}`))) {
     return { error: "This address isn't reachable from the internet." };
   }
-  if (host === ownHost || host.endsWith(`.${ownHost}`)) return { error: "Relais can't deliver to itself." };
+  if (ownHosts.some((own) => host === own || host.endsWith(`.${own}`))) return { error: "Relais can't deliver to itself." };
   return { url: url.href };
 }

@@ -8,8 +8,17 @@ export default defineConfig(({ mode }) => ({
     compatibilityFlags: ["nodejs_compat"],
     entrypoint,
     observability: { enabled: true },
-    assets: { notFoundHandling: "single-page-application", runWorkerFirst: ["/api/*", "/mcp"] },
+    domains: ["relaishooks.com", "www.relaishooks.com"],
+    // Stays on: webhooks already point to it.
+    workersDev: true,
+    // Built sites have one HTML file per page and a real 404. `vite dev` has a single page.
+    assets: mode === "development"
+      ? { notFoundHandling: "single-page-application", runWorkerFirst: ["/api/*", "/mcp"] }
+      : { notFoundHandling: "404-page", runWorkerFirst: ["/*", "!/assets/*"] },
     env: {
+      ASSETS: bindings.assets(),
+      // GitHub sends people back to one address only, so every sign-in starts from it.
+      SIGN_IN_ORIGIN: bindings.text("https://relais.baptiste-trinitystudio.workers.dev"),
       // A Workers AI model, a Claude model (needs ANTHROPIC_API_KEY), or empty for the rules alone.
       // Local runs use the rules unless asked, so tests cost nothing and always answer the same.
       DIAGNOSIS_MODEL: bindings.text(mode === "development" ? process.env.DIAGNOSIS_MODEL ?? "" : "@cf/openai/gpt-oss-120b"),

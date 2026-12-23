@@ -1,5 +1,6 @@
 import { Board } from "@/components/board.tsx";
 import { Button } from "@/components/ui/button.tsx";
+import { Link } from "@/lib/router.tsx";
 
 const ERRORS: Record<string, string> = {
   cancelled: "The sign-in was cancelled or took too long. Try again.",
@@ -27,7 +28,7 @@ export function Login() {
           </Button>
           {import.meta.env.DEV && <Button size="lg" variant="outline" asChild><a href={`/api/auth/local${next}`}>Use a test account</a></Button>}
         </div>
-        <p className="mt-6 text-sm text-faint">We read your GitHub name, picture and email address. Nothing else, and never your code.</p>
+        <p className="mt-6 text-sm text-faint">We read your GitHub name, picture and email address. Nothing else, and never your code. By signing in you accept the <Link href="/terms" className="link">terms</Link>, and the <Link href="/privacy" className="link">privacy page</Link> says what is kept.</p>
       </div>
       <div aria-hidden="true" className="max-lg:hidden"><Board state={null} /></div>
     </div>

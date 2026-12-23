@@ -2,6 +2,7 @@ import { exports } from "cloudflare:workers";
 import { z } from "zod";
 import { checkAlertUrl } from "../src/core/alerts.ts";
 import { checkEndpoint } from "../src/core/endpoint.ts";
+import { OWN_HOSTS } from "../src/core/site.ts";
 import { readInbound } from "../src/core/inbound.ts";
 import { PLANS } from "../src/core/plans.ts";
 import { ActionSchema } from "../src/core/remedies.ts";
@@ -144,7 +145,7 @@ async function handleProject(request: Request, env: Env, url: URL, user: db.User
       return Response.json({ ok: true });
     case "PUT endpoint": {
       const body = await readBody(request, Url);
-      const checked = checkEndpoint(body?.url ?? "", url.hostname, isLocal(env, url));
+      const checked = checkEndpoint(body?.url ?? "", [...OWN_HOSTS, url.hostname], isLocal(env, url));
       if ("error" in checked) return fail(400, checked.error);
       await target.setEndpoint(checked.url);
       return Response.json({ ok: true });

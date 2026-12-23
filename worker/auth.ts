@@ -40,6 +40,7 @@ async function signIn(env: Env, next: string, profile: Parameters<typeof upsertU
 }
 
 function startGitHub(env: Env, url: URL): Response {
+  if (env.LOCAL_MODE !== "1" && url.origin !== env.SIGN_IN_ORIGIN) return redirect(`${env.SIGN_IN_ORIGIN}/api/auth/github${url.search}`);
   if (!env.GITHUB_CLIENT_ID) return redirect("/login?error=unavailable");
   const state = crypto.randomUUID();
   const target = new URL("https://github.com/login/oauth/authorize");
