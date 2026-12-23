@@ -2,11 +2,11 @@
 
 **Webhook delivery you can break on purpose.** It keeps every message it accepts, explains why deliveries fail, and publishes how often that explanation is right.
 
-![Two hundred neon tubes, one per message: green ones are delivered, amber ones are being retried](docs/hero.jpg)
+![A black cube with one slice stuck half-turned. Its lit cells draw the Relais logo, with an amber centre because the wire is cut](docs/hero.jpg)
 
 A webhook is the automatic message one app sends another when something happens, such as a payment. If the other app is down at that moment, the message can vanish. Relais sits in between, stores it first, and keeps trying for about a day.
 
-**[Open the live demo](https://relais.baptiste-trinitystudio.workers.dev)**, no account needed. Send 100 messages, cut the wire, and watch them wait. In the image above, every tube is a real message.
+**[Open the live demo](https://relais.baptiste-trinitystudio.workers.dev)**, no account needed. Send 100 messages, cut the wire, and watch them wait. The cube jams with the wire, and turns again when you reconnect it.
 
 ## What's inside
 
@@ -106,7 +106,7 @@ npm run smoke:billing   # plans, limits, invoices and teams, against a simulated
 
 ## Built with
 
-TypeScript, React, Tailwind CSS, Cloudflare Workers, Durable Objects, D1 and Workers AI, the Claude API, Stripe. The neon curtain is plain WebGL 2, without a 3D library. The button is adapted from [shadcn/ui](https://ui.shadcn.com) (MIT). Fonts: Geist, Geist Mono and Doto (OFL).
+TypeScript, React, Tailwind CSS, Cloudflare Workers, Durable Objects, D1 and Workers AI, the Claude API, Stripe. The cube is plain WebGL 2, without a 3D library. The button is adapted from [shadcn/ui](https://ui.shadcn.com) (MIT). Fonts: Geist, Geist Mono and Doto (OFL).
 
 ## En français
 

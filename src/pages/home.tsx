@@ -1,6 +1,6 @@
 import { ArrowRight } from "lucide-react";
 import { Counters } from "@/components/board.tsx";
-import { Neon } from "@/components/neon.tsx";
+import { Cube } from "@/components/cube.tsx";
 import { CodeTabs } from "@/components/tabs.tsx";
 import { Button } from "@/components/ui/button.tsx";
 import { PLAN_IDS, PLANS } from "@/core/plans.ts";
@@ -29,9 +29,7 @@ export function Home({ state, busy, error, act }: ReturnType<typeof useWorkspace
   return (
     <>
       <section className="relative isolate">
-        <Neon state={state} className="absolute inset-0 -z-10 h-full w-full" />
-        <div className="hero-shade absolute inset-0 -z-10" />
-        <div className="shell flex min-h-[min(calc(100svh-4rem),58rem)] flex-col pt-14 pb-6 sm:pt-20">
+        <div className="shell relative flex min-h-[min(calc(100svh-4rem),58rem)] flex-col pt-14 pb-6 sm:pt-20">
           <h1 className="max-w-4xl text-[clamp(2.75rem,6.4vw,5.5rem)]">Cut the wire. <br />Nothing gets lost.</h1>
           <p className="mt-6 max-w-lg text-lg text-pretty text-[#c6cbcb]">
             Relais delivers webhooks, the automatic messages one app sends another. When the other side breaks, it keeps every message, finds the cause and tries again.
@@ -42,12 +40,13 @@ export function Home({ state, busy, error, act }: ReturnType<typeof useWorkspace
               ? <Button size="lg" variant="outline" disabled={busy !== null} onClick={() => act("restore")}>Reconnect the wire</Button>
               : <Button size="lg" variant="outline" disabled={busy !== null} onClick={() => act("fault", "outage")}>Cut the wire</Button>}
           </div>
-          <div className="mt-auto pt-72 sm:pt-48">
+          <Cube state={state} down={down} stage="mt-6 h-88 md:absolute md:top-6 md:-right-4 md:mt-0 md:bottom-44 md:h-auto md:w-[45%]" />
+          <div className="mt-auto md:pt-32">
             <p role="status" className="border border-b-0 border-line bg-ground px-4 py-2.5 text-sm text-soft">
               {error ? <span className="text-bad">{error}</span>
                 : down ? live ? "The destination is down. Messages are stored and retried." : "The destination is down. Send messages and watch them wait."
-                : live ? "Each tube is one of your messages, right now."
-                : "Preview. Send messages and each tube becomes one of yours."}
+                : live ? "Your messages, right now."
+                : "Send messages, then cut the wire. The cube jams, the messages wait."}
             </p>
             <Counters state={state} />
           </div>

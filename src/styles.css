@@ -46,11 +46,6 @@
   .link { text-decoration: underline; text-decoration-color: var(--color-line-strong); text-underline-offset: 4px; transition: text-decoration-color 150ms; }
   .link:hover { text-decoration-color: var(--color-ink); }
 
-  /* Keeps the words readable over the light, without dimming the curtain itself. */
-  .hero-shade { background: radial-gradient(58rem 34rem at 12% 26%, rgb(0 0 0 / 0.94) 45%, transparent), linear-gradient(transparent 78%, #000); }
-
-  @media (width < 48rem) { .hero-shade { background: linear-gradient(#000 38%, transparent 62%); } }
-
   /* A lying tube. It strikes as it scrolls into view. */
   .tube { height: 3px; border-radius: 2px; background: #eafff4; box-shadow: 0 0 6px var(--color-ok), 0 0 22px var(--color-ok), 0 0 60px rgb(79 220 160 / 0.45); }
   .step:nth-child(n + 2) .tube { margin-left: 6px; }
