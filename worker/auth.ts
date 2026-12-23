@@ -4,6 +4,10 @@ const SESSION = "__Host-relais_session";
 const STATE = "__Host-relais_oauth";
 const ATTRIBUTES = "Path=/; HttpOnly; Secure; SameSite=Lax";
 
+/** The only pages a sign-in can lead to. A fixed list, so a link can't send someone to another site. */
+const DESTINATIONS = ["/app", "/app/billing", "/app/team", "/join"];
+const destination = (next: string | null | undefined) => (next && DESTINATIONS.includes(next) ? next : "/app");
+
 const setCookie = (name: string, value: string, seconds: number) => `${name}=${value}; ${ATTRIBUTES}; Max-Age=${seconds}`;
 export const clearSession = setCookie(SESSION, "", 0);
 
@@ -30,9 +34,9 @@ function redirect(location: string, ...cookies: string[]): Response {
   return new Response(null, { status: 302, headers });
 }
 
-async function signIn(env: Env, profile: Parameters<typeof upsertUser>[1], ...cookies: string[]): Promise<Response> {
+async function signIn(env: Env, next: string, profile: Parameters<typeof upsertUser>[1], ...cookies: string[]): Promise<Response> {
   const user = await upsertUser(env.DB, profile, Date.now());
-  return redirect("/app", setCookie(SESSION, await createSession(env.DB, user.id, Date.now()), SESSION_MS / 1000), ...cookies);
+  return redirect(next, setCookie(SESSION, await createSession(env.DB, user.id, Date.now()), SESSION_MS / 1000), ...cookies);
 }
 
 function startGitHub(env: Env, url: URL): Response {
@@ -42,13 +46,13 @@ function startGitHub(env: Env, url: URL): Response {
   target.search = new URLSearchParams({
     client_id: env.GITHUB_CLIENT_ID, state, scope: "read:user user:email", redirect_uri: `${url.origin}/api/auth/callback`,
   }).toString();
-  return redirect(target.href, setCookie(STATE, state, 600));
+  return redirect(target.href, setCookie(STATE, `${state}:${destination(url.searchParams.get("next"))}`, 600));
 }
 
 async function finishGitHub(request: Request, env: Env, url: URL): Promise<Response> {
   const forget = setCookie(STATE, "", 0);
   const code = url.searchParams.get("code");
-  const state = cookie(request, STATE);
+  const [state, next] = (cookie(request, STATE) ?? "").split(":");
   // The state proves this browser started the sign-in, so nobody can be signed in to someone else's account.
   if (!code || !state || state !== url.searchParams.get("state")) return redirect("/login?error=cancelled", forget);
   try {
@@ -71,7 +75,7 @@ async function finishGitHub(request: Request, env: Env, url: URL): Promise<Respo
       ask<{ email: string; primary: boolean; verified: boolean }[]>("/user/emails"),
     ]);
     const email = emails.find((e) => e.primary && e.verified)?.email ?? null;
-    return await signIn(env, { githubId: user.id, login: user.login, name: user.name, email, avatar: user.avatar_url }, forget);
+    return await signIn(env, destination(next), { githubId: user.id, login: user.login, name: user.name, email, avatar: user.avatar_url }, forget);
   } catch (error) {
     console.error("sign-in failed", error instanceof Error ? error.message : error);
     return redirect("/login?error=failed", forget);
@@ -82,7 +86,7 @@ async function finishGitHub(request: Request, env: Env, url: URL): Promise<Respo
 function signInLocally(env: Env, url: URL): Promise<Response> {
   const login = (url.searchParams.get("login") ?? "ada").replace(/[^a-z0-9-]/g, "").slice(0, 20) || "ada";
   const githubId = -[...login].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 1_000_000_007, 7);
-  return signIn(env, { githubId, login, name: null, email: `${login}@example.com`, avatar: null });
+  return signIn(env, destination(url.searchParams.get("next")), { githubId, login, name: null, email: `${login}@example.com`, avatar: null });
 }
 
 export async function handleAuth(request: Request, env: Env, url: URL, action: string | undefined): Promise<Response> {

@@ -18,7 +18,7 @@ export function UsageBar({ me }: { me: Me }) {
       <div role="meter" aria-label="Events this month" aria-valuemin={0} aria-valuemax={me.plan.events} aria-valuenow={me.used} className="mt-3 grid h-5 grid-cols-[repeat(40,minmax(0,1fr))] gap-[3px]">
         {Array.from({ length: 40 }, (_, i) => <span key={i} className={i < filled ? (share >= 0.9 ? "bg-wait" : "bg-ok") : "bg-raised"} />)}
       </div>
-      {share >= 1 && <p className="mt-3 text-sm text-wait">New events are refused until the 1st. The ones already accepted are still delivered.</p>}
+      {share >= 1 && <p className="mt-3 text-sm text-wait">New events are refused until the 1st. The ones already accepted are still delivered.{me.planId !== "team" && <> <Link href="/app/billing" className="underline underline-offset-4">Get more events</Link></>}</p>}
     </div>
   );
 }
@@ -29,7 +29,7 @@ export function Projects({ me }: { me: Me }) {
   const [name, setName] = useState("");
   const action = useAction();
   if (!data) return error ? <Problem error={error} retry={reload} /> : <Loading />;
-  const full = data.length >= me.plan.projects;
+  const full = data.filter((p) => !p.owner).length >= me.plan.projects;
   const create = () => action.run(async () => navigate(`/app/projects/${(await request<ProjectSummary>("POST", "/projects", { name })).id}`));
   return (
     <div className="shell py-12">
@@ -37,7 +37,7 @@ export function Projects({ me }: { me: Me }) {
         <h1 className="text-4xl">Projects</h1>
         <Button disabled={full} onClick={() => setOpen(true)}><Plus />New project</Button>
       </div>
-      <p className="mt-3 text-soft">{full ? `You're using all ${me.plan.projects} projects of the ${me.plan.name} plan.` : "One project per app that sends webhooks."}</p>
+      <p className="mt-3 text-soft">{full ? <>You're using all {me.plan.projects} projects of the {me.plan.name} plan.{me.planId !== "team" && <> <Link href="/app/billing" className="text-ink underline underline-offset-4">See larger plans</Link></>}</> : "One project per app that sends webhooks."}</p>
       {data.length === 0 ? (
         <div className="mt-10 border border-dashed border-line-strong px-6 py-20 text-center">
           <h2 className="text-2xl">Create your first project</h2>
@@ -49,7 +49,7 @@ export function Projects({ me }: { me: Me }) {
           {data.map((p) => (
             <li key={p.id}><Link href={`/app/projects/${p.id}`} className="group flex items-center gap-4 border-b border-line px-2 py-5 transition-colors hover:bg-panel">
               <span className="min-w-0 flex-1 truncate text-lg font-medium">{p.name}</span>
-              <span className="text-sm text-faint">Created {when(p.createdAt)}</span>
+              <span className="text-sm text-faint">{p.owner ? `Shared by ${p.owner}` : `Created ${when(p.createdAt)}`}</span>
               <ArrowRight className="size-4 text-faint transition-transform group-hover:translate-x-1 group-hover:text-ink" />
             </Link></li>
           ))}

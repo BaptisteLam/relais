@@ -16,7 +16,7 @@ export function ProjectHeader({ project, tab }: { project: ProjectState["project
   const base = `/app/projects/${project.id}`;
   return (
     <>
-      <p className="text-sm text-faint"><Link href="/app" className="hover:text-ink">Projects</Link></p>
+      <p className="text-sm text-faint"><Link href="/app" className="hover:text-ink">Projects</Link>{project.owner && `, shared by ${project.owner}`}</p>
       <h1 className="mt-2 text-4xl break-words">{project.name}</h1>
       <nav aria-label="Project" className="mt-6 flex gap-6 border-b border-line text-sm">
         {([["activity", "Activity", base], ["settings", "Settings", `${base}/settings`]] as const).map(([id, name, href]) => (

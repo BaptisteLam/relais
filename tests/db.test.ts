@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import {
-  createKey, createProject, createSession, deleteUser, endSession, listKeys, ownedProject, projectForKey, refundUsage,
+  acceptInvite, accessibleProjects, createInvite, INVITE_MS, inviteOwner, listMembers, removeMember, savePlan, setCustomer,
+  createKey, createProject, createSession, deleteUser, endSession, listKeys, accessProject, projectForKey, refundUsage,
   revokeKey, SESSION_MS, takeUsage, upsertUser, usage, userForSession, type User,
 } from "../worker/db.ts";
 import { memoryD1 } from "./d1.ts";
@@ -48,8 +49,8 @@ describe("accounts", () => {
 
   it("hides a project from every other account", async () => {
     const project = (await createProject(db, ada, "Shop", NOW))!;
-    expect(await ownedProject(db, ada.id, project.id)).toMatchObject({ name: "Shop" });
-    expect(await ownedProject(db, bob.id, project.id)).toBeNull();
+    expect(await accessProject(db, ada.id, project.id)).toMatchObject({ name: "Shop" });
+    expect(await accessProject(db, bob.id, project.id)).toBeNull();
   });
 
   it("only revokes a key through its own project", async () => {
@@ -80,5 +81,58 @@ describe("accounts", () => {
     await deleteUser(db, ada.id);
     expect(await projectForKey(db, secret)).toBeNull();
     expect(db.dump()).not.toContain(ada.id);
+  });
+
+  const plan = (id: "free" | "pro" | "team") => ({ plan: id, status: null, endsAt: null });
+  const withTeam = async () => {
+    await setCustomer(db, ada.id, "cus_ada");
+    await savePlan(db, "cus_ada", plan("team"), NOW);
+    return (await createProject(db, { ...ada, plan: "team" }, "Shop", NOW))!;
+  };
+
+  it("never lets an older read of Stripe overwrite a newer one", async () => {
+    await setCustomer(db, ada.id, "cus_ada");
+    expect(await savePlan(db, "cus_ada", plan("team"), NOW + 10)).toEqual({ id: ada.id });
+    expect(await savePlan(db, "cus_ada", plan("pro"), NOW + 5)).toBeNull();
+    expect(await savePlan(db, "cus_nobody", plan("pro"), NOW + 20)).toBeNull();
+    expect((await upsertUser(db, person(1), NOW)).plan).toBe("team");
+    expect((await upsertUser(db, person(2), NOW)).plan).toBe("free");
+  });
+
+  it("shares projects with members only while the owner has the Team plan", async () => {
+    const shop = await withTeam();
+    expect(await acceptInvite(db, (await createInvite(db, ada.id, NOW))!, bob.id, NOW)).toBe(true);
+    expect(await accessProject(db, bob.id, shop.id)).toMatchObject({ owner: "user1", ownerId: ada.id, ownerPlan: "team" });
+    expect(await accessProject(db, ada.id, shop.id)).toMatchObject({ owner: null });
+    expect(await accessibleProjects(db, bob.id)).toHaveLength(1);
+    await savePlan(db, "cus_ada", plan("pro"), NOW + 1);
+    expect(await accessProject(db, bob.id, shop.id)).toBeNull();
+    expect(await accessibleProjects(db, bob.id)).toEqual([]);
+    await savePlan(db, "cus_ada", plan("team"), NOW + 2);
+    await removeMember(db, ada.id, bob.id);
+    expect(await accessProject(db, bob.id, shop.id)).toBeNull();
+  });
+
+  it("uses an invite once, before it expires, and never on its own team", async () => {
+    await withTeam();
+    const cleo = await upsertUser(db, person(3), NOW);
+    const token = (await createInvite(db, ada.id, NOW))!;
+    expect(db.dump()).not.toContain(token);
+    expect(await acceptInvite(db, token, ada.id, NOW)).toBe(false);
+    expect(await inviteOwner(db, token, NOW + INVITE_MS)).toBeNull();
+    expect(await acceptInvite(db, token, bob.id, NOW + INVITE_MS)).toBe(false);
+    expect(await acceptInvite(db, token, bob.id, NOW)).toBe(true);
+    expect(await acceptInvite(db, token, cleo.id, NOW)).toBe(false);
+  });
+
+  it("stops at ten people, owner included", async () => {
+    await withTeam();
+    const joined: boolean[] = [];
+    for (let i = 10; i < 20; i++) {
+      const user = await upsertUser(db, person(i), NOW);
+      joined.push(await acceptInvite(db, (await createInvite(db, ada.id, NOW))!, user.id, NOW));
+    }
+    expect(joined.filter(Boolean)).toHaveLength(9);
+    expect(await listMembers(db, ada.id)).toHaveLength(9);
   });
 });

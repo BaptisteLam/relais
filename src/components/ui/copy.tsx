@@ -14,7 +14,7 @@ export function CopyButton({ text, label }: { text: string; label: string }) {
 
 export function Code({ text, label }: { text: string; label: string }) {
   return (
-    <div className="flex items-start rounded-md border border-line bg-ground">
+    <div className="flex min-w-0 items-start rounded-md border border-line bg-ground">
       <pre tabIndex={0} className="min-w-0 flex-1 overflow-x-auto p-3 font-mono text-[0.8125rem] leading-relaxed">{text}</pre>
       <div className="p-1"><CopyButton text={text} label={label} /></div>
     </div>

@@ -27,7 +27,8 @@ async function until(id: string, test: (s: WorkspaceState) => boolean, ms: numbe
 const crashRun = async () => {
   const { id } = await call("");
   await call(`/${id}/messages`);
-  await call(`/${id}/crash`);
+  // Sent once: the crash can cut off its own answer, and asking again would crash it twice.
+  await fetch(`${base}/api/workspaces/${id}/crash`, { method: "POST" });
   const s = await until(id, (x) => x.counts.delivered === 100 && x.restarts > 0, 25_000);
   const pass = s.restarts === 1 && s.counts.delivered === 100 && s.lost === 0;
   console.log(pass ? "PASS" : "FAIL", "crash", JSON.stringify({ ...s.counts, lost: s.lost, duplicates: s.duplicates, restarts: s.restarts }));

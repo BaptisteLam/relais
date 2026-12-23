@@ -46,11 +46,13 @@
   .cell[data-s="delivered"] { background: var(--color-ok); }
   .cell[data-s="retry"] { background: var(--color-wait); }
   .cell[data-s="attention"] { background: var(--color-bad); }
+  .cell-lit { animation: light 400ms ease-out backwards; }
   .overlay { animation: fade 150ms ease-out; }
   .dialog { animation: rise 200ms cubic-bezier(0.2, 0.8, 0.2, 1); }
   .skeleton { border-radius: 0.375rem; background: var(--color-raised); animation: breathe 1.6s ease-in-out infinite; }
 }
 
+@keyframes light { from { background: var(--color-raised); } }
 @keyframes fade { from { opacity: 0; } }
 @keyframes rise { from { opacity: 0; transform: translateY(0.75rem) scale(0.98); } }
 @keyframes breathe { 50% { opacity: 0.45; } }

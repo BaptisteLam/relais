@@ -17,5 +17,5 @@
     "types": ["vite/client", "node", "./.cloudflare/types/index.d.ts"],
     "paths": { "@/*": ["./src/*"] }
   },
-  "include": ["src", "worker", "evals", "tests", "vite.config.ts", "vitest.config.ts", "cloudflare.config.ts", ".cloudflare/types/index.d.ts"]
+  "include": ["src", "worker", "evals", "scripts", "tests", "vite.config.ts", "vitest.config.ts", "cloudflare.config.ts", ".cloudflare/types/index.d.ts"]
 }

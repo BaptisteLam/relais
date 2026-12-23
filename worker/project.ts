@@ -44,6 +44,11 @@ export class Project extends DurableObject<Env> {
     return accepted;
   }
 
+  async setRetention(days: number): Promise<void> {
+    this.outbox.set("retentionDays", days);
+    await this.schedule();
+  }
+
   activity(query: { state: string | null; before: number | null }): ProjectActivity {
     return {
       endpoint: this.outbox.endpoint,

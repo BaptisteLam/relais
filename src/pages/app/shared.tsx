@@ -5,6 +5,11 @@ import { Field } from "@/components/ui/input.tsx";
 import { useAction, type ApiError } from "@/lib/platform.ts";
 import { Link } from "@/lib/router.tsx";
 
+export function Avatar({ person, className = "size-8" }: { person: { avatar: string | null; login: string }; className?: string }) {
+  return person.avatar ? <img src={person.avatar} alt="" className={`${className} rounded-full bg-raised`} />
+    : <span aria-hidden="true" className={`${className} grid shrink-0 place-items-center rounded-full bg-raised text-sm font-medium uppercase`}>{person.login[0]}</span>;
+}
+
 export function Loading() {
   return <div role="status" aria-label="Loading" className="shell grid gap-4 py-12"><div className="skeleton h-10 w-64 max-w-full" /><div className="skeleton h-56" /><div className="skeleton h-24" /></div>;
 }

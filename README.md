@@ -23,6 +23,16 @@ The diagnosis uses Claude when a key is present. Without one, a rule engine answ
 cp .dev.vars.example .dev.vars   # then add your ANTHROPIC_API_KEY
 ```
 
+## Payments
+
+Subscriptions run on Stripe, in test mode only: the server refuses live keys. To set up your own test account, put its test key in `.dev.vars`, then:
+
+```bash
+npm run stripe:setup -- https://your-site.example
+```
+
+A plan changes only after a webhook with a valid signature, and Relais then reads the subscription back from Stripe instead of trusting the message.
+
 ## Results
 
 40 delivery logs, kept apart from the 80 used for tuning. The true cause is known because the relay injected it.
@@ -77,6 +87,8 @@ sender -> [ store ] -> [ sign and send ] -> destination
 npm test              # relay, crashes, faults and fixes, evaluation cases
 npm run build         # type check and production build
 npm run smoke         # every fault end to end, against a running dev server or a URL
+npm run smoke:platform  # accounts, projects and real deliveries, against a running dev server
+npm run smoke:billing   # plans, limits, invoices and teams, against a simulated Stripe
 ```
 
 ## Built with

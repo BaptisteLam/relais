@@ -1,4 +1,5 @@
 import { PLANS, type PlanId } from "../src/core/plans.ts";
+import type { PlanState } from "../src/core/subscription.ts";
 
 export interface User {
   id: string;
@@ -8,13 +9,18 @@ export interface User {
   avatar: string | null;
   plan: PlanId;
   createdAt: number;
+  customerId: string | null;
+  planStatus: PlanState["status"];
+  planEndsAt: number | null;
 }
+/** A project as one person sees it. `owner` is null on their own projects. */
+export interface ProjectAccess extends ProjectRow { owner: string | null; ownerId: string; ownerPlan: PlanId }
 export interface ProjectRow { id: string; name: string; createdAt: number }
 export interface KeyRow { id: string; name: string; hint: string; createdAt: number }
 
 export const SESSION_MS = 30 * 24 * 60 * 60 * 1000;
 const MAX_KEYS = 10;
-const USER = `u.id, u.login, u.name, u.email, u.avatar, u.plan, u.created_at AS createdAt`;
+const USER_COLUMNS = `id, login, name, email, avatar, plan, created_at AS createdAt, stripe_customer_id AS customerId, plan_status AS planStatus, plan_ends_at AS planEndsAt`;
 const PROJECT = `id, name, created_at AS createdAt`;
 const KEY = `id, name, hint, created_at AS createdAt`;
 
@@ -36,7 +42,7 @@ export async function upsertUser(
   const user = await db.prepare(
     `INSERT INTO users (id, github_id, login, name, email, avatar, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT (github_id) DO UPDATE SET login = excluded.login, name = excluded.name, email = excluded.email, avatar = excluded.avatar
-     RETURNING id, login, name, email, avatar, plan, created_at AS createdAt`,
+     RETURNING ${USER_COLUMNS}`,
   ).bind(crypto.randomUUID(), profile.githubId, profile.login, profile.name, profile.email, profile.avatar, now).first<User>();
   return user!;
 }
@@ -56,7 +62,7 @@ export async function createSession(db: D1Database, userId: string, now: number)
 
 export async function userForSession(db: D1Database, token: string, now: number): Promise<User | null> {
   return db.prepare(
-    `SELECT ${USER} FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ?`,
+    `SELECT ${USER_COLUMNS} FROM users WHERE id = (SELECT user_id FROM sessions WHERE token_hash = ? AND expires_at > ?)`,
   ).bind(await sha256(token), now).first<User>();
 }
 
@@ -76,9 +82,19 @@ export async function listProjects(db: D1Database, userId: string): Promise<Proj
   return (await db.prepare(`SELECT ${PROJECT} FROM projects WHERE user_id = ? ORDER BY created_at`).bind(userId).all<ProjectRow>()).results;
 }
 
-/** The only way the API reaches a project: someone else's project looks exactly like a missing one. */
-export function ownedProject(db: D1Database, userId: string, id: string): Promise<ProjectRow | null> {
-  return db.prepare(`SELECT ${PROJECT} FROM projects WHERE id = ? AND user_id = ?`).bind(id, userId).first<ProjectRow>();
+const ACCESS = `SELECT p.id, p.name, p.created_at AS createdAt, u.id AS ownerId, u.plan AS ownerPlan,
+    CASE WHEN p.user_id = ? THEN NULL ELSE COALESCE(u.name, u.login) END AS owner
+  FROM projects p JOIN users u ON u.id = p.user_id
+  WHERE (p.user_id = ? OR (u.plan = 'team' AND EXISTS (SELECT 1 FROM members m WHERE m.owner_id = p.user_id AND m.user_id = ?)))`;
+
+/** The person's own projects, then those of the teams they belong to. */
+export async function accessibleProjects(db: D1Database, userId: string): Promise<ProjectAccess[]> {
+  return (await db.prepare(`${ACCESS} ORDER BY owner IS NOT NULL, p.created_at`).bind(userId, userId, userId).all<ProjectAccess>()).results;
+}
+
+/** The only way the API reaches a project: one the person can't see looks exactly like a missing one. */
+export function accessProject(db: D1Database, userId: string, id: string): Promise<ProjectAccess | null> {
+  return db.prepare(`${ACCESS} AND p.id = ?`).bind(userId, userId, userId, id).first<ProjectAccess>();
 }
 
 export const renameProject = (db: D1Database, id: string, name: string) =>
@@ -126,4 +142,88 @@ export const refundUsage = (db: D1Database, userId: string, now: number) =>
 
 export async function usage(db: D1Database, userId: string, now: number): Promise<number> {
   return (await db.prepare(`SELECT events FROM usage WHERE user_id = ? AND month = ?`).bind(userId, month(now)).first<number>("events")) ?? 0;
+}
+
+export const setCustomer = (db: D1Database, userId: string, customerId: string) =>
+  db.prepare(`UPDATE users SET stripe_customer_id = ? WHERE id = ? AND stripe_customer_id IS NULL`).bind(customerId, userId).run();
+
+/** Null when no account has this customer, or when a more recent read is already stored. */
+export function savePlan(db: D1Database, customerId: string, state: PlanState, readAt: number): Promise<{ id: string } | null> {
+  return db.prepare(
+    `UPDATE users SET plan = ?, plan_status = ?, plan_ends_at = ?, plan_synced_at = ?
+     WHERE stripe_customer_id = ? AND plan_synced_at <= ? RETURNING id`,
+  ).bind(state.plan, state.status, state.endsAt, readAt, customerId, readAt).first<{ id: string }>();
+}
+
+export const INVITE_MS = 7 * 24 * 60 * 60 * 1000;
+const MAX_INVITES = 20;
+export interface MemberRow { id: string; login: string; name: string | null; avatar: string | null; joinedAt: number }
+export interface InviteRow { id: string; expiresAt: number }
+export interface TeamRow { id: string; login: string; name: string | null; active: number }
+
+export async function listMembers(db: D1Database, ownerId: string): Promise<MemberRow[]> {
+  return (await db.prepare(
+    `SELECT u.id, u.login, u.name, u.avatar, m.created_at AS joinedAt FROM members m JOIN users u ON u.id = m.user_id WHERE m.owner_id = ? ORDER BY m.created_at`,
+  ).bind(ownerId).all<MemberRow>()).results;
+}
+
+/** The teams someone else invited this person to. */
+export async function listTeams(db: D1Database, userId: string): Promise<TeamRow[]> {
+  return (await db.prepare(
+    `SELECT u.id, u.login, u.name, u.plan = 'team' AS active FROM members m JOIN users u ON u.id = m.owner_id WHERE m.user_id = ? ORDER BY m.created_at`,
+  ).bind(userId).all<TeamRow>()).results;
+}
+
+export async function listInvites(db: D1Database, ownerId: string, now: number): Promise<InviteRow[]> {
+  return (await db.prepare(`SELECT id, expires_at AS expiresAt FROM invites WHERE owner_id = ? AND expires_at > ? ORDER BY expires_at`)
+    .bind(ownerId, now).all<InviteRow>()).results;
+}
+
+/** Returns the token for the link. Only its hash is stored. Null when 20 invites are already waiting. */
+export async function createInvite(db: D1Database, ownerId: string, now: number): Promise<string | null> {
+  const token = randomToken("");
+  await db.prepare(`DELETE FROM invites WHERE expires_at <= ?`).bind(now).run();
+  const row = await db.prepare(
+    `INSERT INTO invites (id, owner_id, token_hash, expires_at)
+     SELECT ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM invites WHERE owner_id = ?) < ? RETURNING id`,
+  ).bind(crypto.randomUUID(), ownerId, await sha256(token), now + INVITE_MS, ownerId, MAX_INVITES).first();
+  return row && token;
+}
+
+export async function inviteOwner(db: D1Database, token: string, now: number): Promise<{ id: string; name: string } | null> {
+  return db.prepare(
+    `SELECT u.id, COALESCE(u.name, u.login) AS name FROM invites i JOIN users u ON u.id = i.owner_id
+     WHERE i.token_hash = ? AND i.expires_at > ? AND u.plan = 'team'`,
+  ).bind(await sha256(token), now).first();
+}
+
+/**
+ * Uses an invite once. The insert and the delete are one transaction, so two people can't share a link.
+ * False when the invite is gone, the team is full, or it is the person's own team.
+ */
+export async function acceptInvite(db: D1Database, token: string, userId: string, now: number): Promise<boolean> {
+  const hash = await sha256(token);
+  const owner = await inviteOwner(db, token, now);
+  if (!owner) return false;
+  await db.batch([
+    db.prepare(
+      `INSERT INTO members (owner_id, user_id, created_at)
+       SELECT i.owner_id, ?, ? FROM invites i JOIN users u ON u.id = i.owner_id
+       WHERE i.token_hash = ? AND i.expires_at > ? AND i.owner_id <> ? AND u.plan = 'team'
+         AND (SELECT COUNT(*) FROM members WHERE owner_id = i.owner_id) < ?
+       ON CONFLICT DO NOTHING`,
+    ).bind(userId, now, hash, now, userId, PLANS.team.members - 1),
+    db.prepare(
+      `DELETE FROM invites WHERE token_hash = ? AND EXISTS (SELECT 1 FROM members m WHERE m.owner_id = invites.owner_id AND m.user_id = ?)`,
+    ).bind(hash, userId),
+  ]);
+  return (await db.prepare(`SELECT 1 AS yes FROM members WHERE owner_id = ? AND user_id = ?`).bind(owner.id, userId).first()) !== null;
+}
+
+export async function deleteInvite(db: D1Database, ownerId: string, id: string): Promise<boolean> {
+  return (await db.prepare(`DELETE FROM invites WHERE id = ? AND owner_id = ? RETURNING id`).bind(id, ownerId).first()) !== null;
+}
+
+export async function removeMember(db: D1Database, ownerId: string, userId: string): Promise<boolean> {
+  return (await db.prepare(`DELETE FROM members WHERE owner_id = ? AND user_id = ? RETURNING user_id`).bind(ownerId, userId).first()) !== null;
 }

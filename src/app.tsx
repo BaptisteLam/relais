@@ -5,15 +5,21 @@ import { PlatformApp } from "@/pages/app/index.tsx";
 import { Login } from "@/pages/app/login.tsx";
 import { Console } from "@/pages/console.tsx";
 import { Home } from "@/pages/home.tsx";
+import { Join } from "@/pages/join.tsx";
+import { Pricing } from "@/pages/pricing.tsx";
 import { Reliability } from "@/pages/reliability.tsx";
 
-const PUBLIC_NAV = [["/console", "Demo"], ["/reliability", "Reliability"], ["/app", "Dashboard"]] as const;
-const APP_NAV = [["/app", "Projects"], ["/app/account", "Account"]] as const;
+const PUBLIC_NAV = [["/console", "Demo"], ["/reliability", "Reliability"], ["/pricing", "Pricing"], ["/app", "Dashboard"]] as const;
+const APP_NAV = [["/app", "Projects"], ["/app/team", "Team"], ["/app/billing", "Billing"], ["/app/account", "Account"]] as const;
 const TITLES: Record<string, string> = {
   "/": "Relais: the webhook relay you can break",
   "/console": "Demo | Relais",
   "/login": "Sign in | Relais",
   "/app": "Projects | Relais",
+  "/app/billing": "Billing | Relais",
+  "/app/team": "Team | Relais",
+  "/pricing": "Pricing | Relais",
+  "/join": "Join a team | Relais",
   "/app/account": "Account | Relais",
   "/reliability": "How often the diagnosis is right | Relais",
 };
@@ -29,9 +35,9 @@ export function App() {
       <header className="sticky top-0 z-10 border-b border-line bg-ground/90 backdrop-blur">
         <div className="shell flex h-16 items-center gap-6">
           <Link href="/" className="flex items-center gap-2.5 text-lg font-medium tracking-tight">
-            <img src="/icon.svg" alt="" className="size-7" />Relais
+            <img src="/icon.svg" alt="" className="size-7" /><span className="max-sm:sr-only">Relais</span>
           </Link>
-          <nav aria-label="Main" className="ml-auto flex gap-5 text-sm">
+          <nav aria-label="Main" className="ml-auto flex gap-4 text-sm sm:gap-5">
             {(inApp ? APP_NAV : PUBLIC_NAV).map(([href, name]) => (
               <Link key={href} href={href} aria-current={path === href ? "page" : undefined}
                 className="py-2 text-soft transition-colors hover:text-ink aria-[current=page]:text-ink">{name}</Link>
@@ -42,9 +48,10 @@ export function App() {
       <main className="flex-1 overflow-x-clip">
         {path === "/" ? <Home {...workspace} /> : path === "/console" ? <Console {...workspace} />
           : path === "/reliability" ? <Reliability /> : path === "/login" ? <Login />
+          : path === "/pricing" ? <Pricing /> : path === "/join" ? <Join />
           : inApp ? <PlatformApp path={path} NotFound={NotFound} /> : <NotFound />}
       </main>
-      {!inApp && path !== "/login" && (
+      {!inApp && path !== "/login" && path !== "/join" && (
         <footer className="border-t border-line">
           <div className="shell flex flex-wrap justify-between gap-x-8 gap-y-2 py-8 text-sm text-faint">
             <p>In the demo, the shop, its events and its failures are simulated.</p>

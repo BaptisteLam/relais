@@ -1,20 +1,16 @@
 import { Button } from "@/components/ui/button.tsx";
 import type { Me } from "@/lib/platform-types.ts";
 import { request, useAction } from "@/lib/platform.ts";
+import { Link } from "@/lib/router.tsx";
 import { UsageBar } from "./projects.tsx";
-import { ConfirmDelete, Section } from "./shared.tsx";
-
-export function Avatar({ me, className = "size-8" }: { me: Me; className?: string }) {
-  return me.avatar ? <img src={me.avatar} alt="" className={`${className} rounded-full bg-raised`} />
-    : <span aria-hidden="true" className={`${className} grid place-items-center rounded-full bg-raised text-sm font-medium uppercase`}>{me.login[0]}</span>;
-}
+import { Avatar, ConfirmDelete, Section } from "./shared.tsx";
 
 export function Account({ me, onSignedOut }: { me: Me; onSignedOut: () => void }) {
   const { busy, error, run } = useAction();
   return (
     <div className="shell py-12">
       <div className="flex flex-wrap items-center gap-5">
-        <Avatar me={me} className="size-16 text-2xl" />
+        <Avatar person={me} className="size-16 text-2xl" />
         <div className="mr-auto min-w-0">
           <h1 className="text-4xl break-words">{me.name ?? me.login}</h1>
           <p className="mt-1 text-soft">Member since {new Date(me.createdAt).toLocaleDateString("en", { month: "long", year: "numeric" })}</p>
@@ -33,8 +29,9 @@ export function Account({ me, onSignedOut }: { me: Me; onSignedOut: () => void }
         <Section title="Plan" description="Usage starts again on the 1st of each month, UTC.">
           <p className="mb-6 text-lg"><span className="font-medium">{me.plan.name}</span> <span className="text-soft">{me.plan.events.toLocaleString("en")} events a month, {me.plan.retentionDays} days of history, {me.plan.projects} projects</span></p>
           <UsageBar me={me} />
+          <Button className="mt-6" variant="outline" asChild><Link href="/app/billing">{me.planId === "free" ? "See paid plans" : "Manage billing"}</Link></Button>
         </Section>
-        <Section title="Delete account" description="Removes your profile, projects, events and keys for good. Events not delivered yet are lost.">
+        <Section title="Delete account" description={`Removes your profile, projects, events and keys for good. Events not delivered yet are lost.${me.billing.customer ? " Any subscription is cancelled at once, without a refund. Stripe keeps your past invoices." : ""}`}>
           <ConfirmDelete button="Delete account" title="Delete your account?" description="This can't be undone." expected={me.login}
             onConfirm={async () => { await request("DELETE", "/me"); onSignedOut(); }} />
         </Section>

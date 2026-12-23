@@ -2,3 +2,6 @@
 # Sign-in: create an OAuth app at https://github.com/settings/developers
 GITHUB_CLIENT_ID=
 GITHUB_CLIENT_SECRET=
+# Payments: a Stripe TEST key from https://dashboard.stripe.com/test/apikeys, then `npm run stripe:setup` fills the second line.
+STRIPE_SECRET_KEY=
+STRIPE_WEBHOOK_SECRET=

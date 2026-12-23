@@ -97,7 +97,7 @@ export function Settings({ id }: { id: string }) {
     <div className="shell py-10">
       <ProjectHeader project={project} tab="settings" />
       <div className="[&>section:first-child]:border-0">
-        <Section title="Name" description="Only you see it.">
+        <Section title="Name" description="Shown to you and your team.">
           <form className="grid gap-4" onSubmit={(e) => { e.preventDefault(); void rename.run(async () => { await request("PATCH", `/projects/${id}`, { name: typed }); reload(); }); }}>
             <Field label="Project name" value={typed} maxLength={60} required onChange={(e) => setName(e.target.value)} error={rename.error} />
             <Button type="submit" className="justify-self-start" disabled={rename.busy || !typed.trim() || typed.trim() === project.name}>Save name</Button>
@@ -120,10 +120,10 @@ export function Settings({ id }: { id: string }) {
         </Section>
         <Section title="API keys" description="Your app sends events with one of these."><Keys projectId={id} keys={keys} reload={reload} /></Section>
         <Section title="Signing secret" description="Use it to check that an event really comes from Relais. It works with any Standard Webhooks library."><Secret projectId={id} /></Section>
-        <Section title="Delete project" description="Removes its events, keys and history for good. Events not delivered yet are lost.">
+        {!project.owner && <Section title="Delete project" description="Removes its events, keys and history for good. Events not delivered yet are lost.">
           <ConfirmDelete button="Delete project" title={`Delete "${project.name}"?`} description="This can't be undone." expected={project.name}
             onConfirm={async () => { await request("DELETE", `/projects/${id}`); navigate("/app"); }} />
-        </Section>
+        </Section>}
       </div>
     </div>
   );

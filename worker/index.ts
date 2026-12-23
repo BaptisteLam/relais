@@ -1,5 +1,6 @@
 import { exports } from "cloudflare:workers";
 import { handleAuth } from "./auth.ts";
+import { handleStripeWebhook } from "./billing.ts";
 import { handleIngest, handlePlatform } from "./platform.ts";
 import { CAUSES, type FaultCause } from "../src/core/types.ts";
 
@@ -23,6 +24,7 @@ async function handle(request: Request, env: Env): Promise<Response> {
   const path = url.pathname.split("/").slice(2);
   const [resource, id, action] = path;
   if (resource === "v1" && id === "events" && path.length === 2) return handleIngest(request, env);
+  if (resource === "stripe" && id === "webhook" && path.length === 2) return handleStripeWebhook(request, env);
 
   // Browsers send Origin on every request that changes something; another site must not act for a visitor.
   const origin = request.headers.get("origin");

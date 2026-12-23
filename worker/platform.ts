@@ -2,15 +2,16 @@ import { exports } from "cloudflare:workers";
 import { z } from "zod";
 import { checkEndpoint } from "../src/core/endpoint.ts";
 import { PLANS } from "../src/core/plans.ts";
-import type { Me, ProjectState } from "../src/lib/platform-types.ts";
+import type { Me, ProjectState, ProjectSummary } from "../src/lib/platform-types.ts";
 import { clearSession, currentUser, isLocal, sessionToken } from "./auth.ts";
+import { billingReady, handleBilling, stopBilling } from "./billing.ts";
 import * as db from "./db.ts";
+import { fail, notFound, readBody, readCapped } from "./http.ts";
+import { handleInvite, handleTeam } from "./team.ts";
 
 const MAX_EVENT_BYTES = 256 * 1024;
 const STATES = ["pending", "in_flight", "delivered", "attention"];
 
-const fail = (status: number, error: string, headers?: HeadersInit) => Response.json({ error }, { status, headers });
-const notFound = () => fail(404, "Not found.");
 const object = (projectId: string) => exports.Project.getByName(projectId);
 
 const EventBody = z.object({
@@ -19,24 +20,6 @@ const EventBody = z.object({
 });
 const Name = z.object({ name: z.string().trim().min(1).max(60) });
 const Url = z.object({ url: z.string().trim() });
-
-async function readBody<T>(request: Request, schema: z.ZodType<T>): Promise<T | null> {
-  const parsed = schema.safeParse(await request.json().catch(() => null));
-  return parsed.success ? parsed.data : null;
-}
-
-/** Null when the body is larger than the limit. Counts bytes as they arrive: the length header can be missing or wrong. */
-async function readCapped(request: Request, limit: number): Promise<string | null> {
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  if (!request.body) return "";
-  for await (const chunk of request.body as unknown as AsyncIterable<Uint8Array>) {
-    size += chunk.length;
-    if (size > limit) return null;
-    chunks.push(chunk);
-  }
-  return new Blob(chunks as BlobPart[]).text();
-}
 
 const envelope = (type: string, data: unknown) => JSON.stringify({ type, timestamp: new Date().toISOString(), data });
 const eventId = () => `evt_${crypto.randomUUID().replaceAll("-", "")}`;
@@ -86,18 +69,30 @@ export async function handleIngest(request: Request, env: Env): Promise<Response
 
 async function handleMe(request: Request, env: Env, user: db.User): Promise<Response> {
   if (request.method === "GET") {
-    const { login, name, email, avatar, createdAt } = user;
+    const { login, name, email, avatar, createdAt, plan, planStatus, planEndsAt } = user;
     const used = await db.usage(env.DB, user.id, Date.now());
-    return Response.json({ login, name, email, avatar, createdAt, plan: PLANS[user.plan], used } satisfies Me);
+    return Response.json({
+      login, name, email, avatar, createdAt, planId: plan, plan: PLANS[plan], planStatus, planEndsAt, used,
+      billing: { ready: billingReady(env), customer: user.customerId !== null },
+    } satisfies Me);
   }
   if (request.method !== "DELETE") return fail(405, "Use GET or DELETE.");
-  // Events first: once the account is gone, nothing would lead back to them.
-  await Promise.all((await db.listProjects(env.DB, user.id)).map((p) => object(p.id).destroy()));
+  if (user.customerId) {
+    try {
+      await stopBilling(env, user.customerId);
+    } catch (error) {
+      console.error("could not cancel before deleting", error instanceof Error ? error.message : error);
+      return fail(502, "Stripe didn't confirm that your subscription is cancelled, so nothing was deleted. Try again in a moment.");
+    }
+  }
+  // Events next: once the account is gone, nothing would lead back to them.
+  const own = (await db.accessibleProjects(env.DB, user.id)).filter((p) => p.ownerId === user.id);
+  await Promise.all(own.map((p) => object(p.id).destroy()));
   await db.deleteUser(env.DB, user.id);
   return Response.json({ ok: true }, { headers: { "set-cookie": clearSession } });
 }
 
-async function handleProject(request: Request, env: Env, url: URL, user: db.User, project: db.ProjectRow, path: string[]): Promise<Response> {
+async function handleProject(request: Request, env: Env, url: URL, user: db.User, project: db.ProjectAccess, path: string[]): Promise<Response> {
   const [resource, id, action] = path;
   const target = object(project.id);
   const route = `${request.method} ${resource ?? ""}${id ? "/:id" : ""}${action ? `/${action}` : ""}`;
@@ -107,7 +102,7 @@ async function handleProject(request: Request, env: Env, url: URL, user: db.User
       const before = Number(url.searchParams.get("before")) || null;
       if (state !== null && !STATES.includes(state)) return fail(400, "Unknown state.");
       const [activity, keys] = await Promise.all([target.activity({ state, before }), db.listKeys(env.DB, project.id)]);
-      return Response.json({ project, keys, ...activity } satisfies ProjectState);
+      return Response.json({ project: summary(project), keys, ...activity } satisfies ProjectState);
     }
     case "PATCH ": {
       const body = await readBody(request, Name);
@@ -116,6 +111,7 @@ async function handleProject(request: Request, env: Env, url: URL, user: db.User
       return Response.json({ ok: true });
     }
     case "DELETE ":
+      if (project.owner) return fail(403, "Only the project's owner can delete it.");
       await target.destroy();
       await db.deleteProject(env.DB, project.id);
       return Response.json({ ok: true });
@@ -130,7 +126,7 @@ async function handleProject(request: Request, env: Env, url: URL, user: db.User
       if (!(await env.CREATE_LIMIT.limit({ key: `verify:${user.id}` })).success) return fail(429, "Too many checks. Wait a minute and try again.");
       return Response.json(await target.verify());
     case "POST test":
-      return store(env, { projectId: project.id, userId: user.id, plan: user.plan }, "relais.test", { message: "Hello from Relais" }, null);
+      return store(env, { projectId: project.id, userId: project.ownerId, plan: project.ownerPlan }, "relais.test", { message: "Hello from Relais" }, null);
     case "GET secret":
       return Response.json({ secret: await target.secret() });
     case "POST secret":
@@ -156,6 +152,8 @@ async function handleProject(request: Request, env: Env, url: URL, user: db.User
   }
 }
 
+const summary = ({ id, name, createdAt, owner }: db.ProjectAccess): ProjectSummary => ({ id, name, createdAt, owner });
+
 /** Everything the signed-in interface uses. */
 export async function handlePlatform(request: Request, env: Env, url: URL, path: string[]): Promise<Response> {
   const [resource, id, ...rest] = path;
@@ -166,15 +164,18 @@ export async function handlePlatform(request: Request, env: Env, url: URL, path:
     return Response.json({ ok: true }, { headers: { "set-cookie": clearSession } });
   }
   if (resource === "me") return handleMe(request, env, user);
+  if (resource === "billing") return handleBilling(request, env, url, user, id);
+  if (resource === "team") return handleTeam(request, env, user, path.slice(1));
+  if (resource === "invites") return handleInvite(request, env, user, id);
   if (resource !== "projects") return notFound();
   if (!id) {
-    if (request.method === "GET") return Response.json(await db.listProjects(env.DB, user.id));
+    if (request.method === "GET") return Response.json((await db.accessibleProjects(env.DB, user.id)).map(summary));
     if (request.method !== "POST") return fail(405, "Use GET or POST.");
     const body = await readBody(request, Name);
     if (!body) return fail(400, "Enter a name of 60 characters at most.");
     const project = await db.createProject(env.DB, user, body.name, Date.now());
-    return project ? Response.json(project, { status: 201 }) : fail(409, `The ${PLANS[user.plan].name} plan includes ${PLANS[user.plan].projects} projects.`);
+    return project ? Response.json({ ...project, owner: null } satisfies ProjectSummary, { status: 201 }) : fail(409, `The ${PLANS[user.plan].name} plan includes ${PLANS[user.plan].projects} projects.`);
   }
-  const project = await db.ownedProject(env.DB, user.id, id);
+  const project = await db.accessProject(env.DB, user.id, id);
   return project ? handleProject(request, env, url, user, project, rest) : notFound();
 }

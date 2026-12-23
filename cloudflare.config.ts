@@ -16,6 +16,8 @@ export default defineConfig(({ mode }) => ({
       LOCAL_MODE: bindings.text(mode === "development" ? "1" : ""),
       GITHUB_CLIENT_ID: bindings.secret(),
       GITHUB_CLIENT_SECRET: bindings.secret(),
+      STRIPE_SECRET_KEY: bindings.secret(),
+      STRIPE_WEBHOOK_SECRET: bindings.secret(),
       DB: bindings.d1({ id: "2874ed92-3f48-4dd3-81a0-3d5174a37fa2", name: "relais" }),
       INGEST_LIMIT: bindings.rateLimit({ namespace: "1002", simple: { limit: 300, period: 10 } }),
       CREATE_LIMIT: bindings.rateLimit({ namespace: "1001", simple: { limit: 10, period: 60 } }),
