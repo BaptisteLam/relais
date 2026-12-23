@@ -82,6 +82,8 @@ export class Relay {
       `UPDATE messages SET state = 'pending', attempts = 0, next_at = ? WHERE state IN ('pending', 'attention')`,
       now,
     );
+    // A try already on its way still uses the old settings. If it fails, it doesn't count.
+    this.sql.all(`UPDATE messages SET attempts = 0 WHERE state = 'in_flight'`);
   }
 
   /** Stores the messages. The caller may only acknowledge them once this returns. Repeated ids are ignored. */
@@ -139,11 +141,12 @@ export class Relay {
       this.sql.all(`UPDATE messages SET state = 'delivered' WHERE id = ?`, row.id);
       return;
     }
-    const attempt = row.attempts + 1;
+    // Read again: the budget may have been renewed while we waited for the answer.
+    const attempt = this.sql.all<{ attempts: number }>(`SELECT attempts FROM messages WHERE id = ?`, row.id)[0]?.attempts ?? 0;
     if (attempt >= MAX_ATTEMPTS && !this.config.paused) {
       this.sql.all(`UPDATE messages SET state = 'attention' WHERE id = ?`, row.id);
     } else {
-      const delay = this.config.paused ? PROBE_MS : retryDelay(attempt, this.random);
+      const delay = this.config.paused ? PROBE_MS : attempt === 0 ? 0 : retryDelay(attempt, this.random);
       this.sql.all(`UPDATE messages SET state = 'pending', next_at = ? WHERE id = ?`, now + delay, row.id);
     }
   }

@@ -143,3 +143,21 @@ it("signs the way Standard Webhooks describes", async () => {
   const expected = secrets.map((s) => `v1,${createHmac("sha256", s).update('evt_1.1700000000.{"a":1}').digest("base64")}`).join(" ");
   expect(headers).toEqual({ "webhook-id": "evt_1", "webhook-timestamp": "1700000000", "webhook-signature": expected });
 });
+
+it("a last try to the old address doesn't use up the tries of the new one", async () => {
+  const t = setup();
+  t.add("e1");
+  let tries = 0;
+  const failing: Deliver = async () => {
+    if (++tries === MAX_TRIES) t.outbox.setEndpoint("https://b.example.com/hook", t.state.now);
+    return { status: 500, body: "", durationMs: 5, serverTime: null };
+  };
+  while (tries < MAX_TRIES) {
+    await t.outbox.tick(() => t.state.now, failing);
+    t.state.now = t.outbox.nextWake(t.state.now) ?? t.state.now;
+  }
+  expect(t.outbox.counts()).toMatchObject({ pending: 1, attention: 0 });
+  t.outbox.markVerified("https://b.example.com/hook", t.state.now);
+  await t.run();
+  expect(t.outbox.counts().delivered).toBe(1);
+});

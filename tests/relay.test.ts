@@ -157,4 +157,21 @@ describe("faults", () => {
     await t.run(t.relay, 5_000);
     expect(t.relay.counts().delivered).toBe(0);
   });
+
+  it("a last try that was under way when the fix was applied doesn't set the message aside", async () => {
+    const t = setup();
+    t.relay.accept(messages(1), t.state.now);
+    let tries = 0;
+    const failing: Send = async () => {
+      if (++tries === MAX_ATTEMPTS) t.relay.configure(t.relay.config, t.state.now);
+      return { status: 500, body: "", durationMs: 5, serverTime: null };
+    };
+    while (tries < MAX_ATTEMPTS) {
+      await t.relay.tick(() => t.state.now, failing);
+      t.state.now = t.relay.nextWake(t.state.now) ?? t.state.now;
+    }
+    expect(t.relay.counts().attention).toBe(0);
+    await t.run(t.relay, 60_000);
+    expect(t.relay.counts().delivered).toBe(1);
+  });
 });

@@ -83,6 +83,8 @@ export class Outbox {
     this.sql.transaction(() => {
       this.set("endpoint", { url, verified: false });
       this.sql.all(`UPDATE events SET attempts = 0, next_at = ? WHERE state = 'pending'`, now);
+      // A try already on its way goes to the old address. If it fails, it doesn't count.
+      this.sql.all(`UPDATE events SET attempts = 0 WHERE state = 'in_flight'`);
     });
   }
 
@@ -180,13 +182,15 @@ export class Outbox {
     this.sql.all(`INSERT INTO hours (hour, ok, failed, ms) VALUES (?, ?, ?, ?)
       ON CONFLICT (hour) DO UPDATE SET ok = ok + excluded.ok, failed = failed + excluded.failed, ms = ms + excluded.ms`,
       Math.floor(sentAt / H), passed, 1 - passed, result.durationMs);
-    const delay = RETRY_DELAYS_MS[row.attempts];
+    // Read again: the tries may have been renewed while we waited for the answer.
+    const tries = this.sql.all<{ attempts: number }>(`SELECT attempts FROM events WHERE id = ?`, row.id)[0]?.attempts ?? 0;
+    const delay = tries === 0 ? 0 : RETRY_DELAYS_MS[tries - 1];
     if (ok(result.status)) {
       this.sql.all(`UPDATE events SET state = 'delivered' WHERE id = ?`, row.id);
       if (probe && this.controls.paused) this.resume(now);
     } else if (probe) {
       // A failed probe costs the event nothing, and lets another one be tried next.
-      this.sql.all(`UPDATE events SET state = 'pending', attempts = attempts - 1, next_at = ? WHERE id = ?`, now, row.id);
+      this.sql.all(`UPDATE events SET state = 'pending', attempts = MAX(0, attempts - 1), next_at = ? WHERE id = ?`, now, row.id);
     } else if (delay === undefined) this.sql.all(`UPDATE events SET state = 'attention' WHERE id = ?`, row.id);
     else {
       // Up to 10% either way, so retries from one outage don't all arrive together.
