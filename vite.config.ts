@@ -9,7 +9,6 @@ export default defineConfig({
     react(),
     tailwindcss(),
     cloudflare(),
-    cloudflare()
   ],
   resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
 });

@@ -53,7 +53,7 @@ function buildServer(env: Env, origin: string, agent: { userId: string; name: st
   }, async (input) => {
     const found = await open(input.project);
     if (!found) return missing;
-    const a = await found.target.activity({ state: null, before: null });
+    const a = await found.target.activity({ state: null, before: null, search: null });
     return json({
       name: found.access.name, page: page(found.access.id),
       endpoint: a.endpoint && { address: publicAddress(a.endpoint.url), verified: a.endpoint.verified },
@@ -75,7 +75,7 @@ function buildServer(env: Env, origin: string, agent: { userId: string; name: st
   }, async (input) => {
     const found = await open(input.project);
     if (!found) return missing;
-    const { events } = await found.target.activity({ state: input.state ?? null, before: input.before ?? null });
+    const { events } = await found.target.activity({ state: input.state ?? null, before: input.before ?? null, search: null });
     return json(events.map((e) => ({ seq: e.seq, id: e.id, type: e.type, size_bytes: e.bytes, state: e.state, tries: e.attempts, received: time(e.createdAt), next_try: e.state === "pending" ? time(e.nextAt) : undefined })));
   });
 

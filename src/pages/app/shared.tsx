@@ -28,9 +28,9 @@ export function Problem({ error, retry }: { error: ApiError; retry: () => void }
   );
 }
 
-export function Section({ title, description, children }: { title: string; description: ReactNode; children: ReactNode }) {
+export function Section({ id, title, description, children }: { id?: string; title: string; description: ReactNode; children: ReactNode }) {
   return (
-    <section className="grid gap-x-12 gap-y-5 border-t border-line py-10 lg:grid-cols-[18rem_minmax(0,1fr)]">
+    <section id={id} className="grid scroll-mt-20 gap-x-12 gap-y-5 border-t border-line py-10 lg:grid-cols-[18rem_minmax(0,1fr)]">
       <div><h2 className="text-xl font-medium tracking-tight">{title}</h2><p className="mt-2 text-sm text-soft">{description}</p></div>
       <div className="min-w-0">{children}</div>
     </section>

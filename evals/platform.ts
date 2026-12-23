@@ -15,6 +15,7 @@ function check(name: string, pass: boolean, detail: unknown = "") {
 
 // The customer's server. The path chooses how it behaves.
 const received: { path: string; id: string; body: any; raw: string; headers: Record<string, any> }[] = [];
+const alerts: string[] = [];
 const receiver = createServer(async (request, response) => {
   let raw = "";
   for await (const chunk of request) raw += chunk;
@@ -23,6 +24,10 @@ const receiver = createServer(async (request, response) => {
   if (body.type === "relais.verification") {
     if (path.startsWith("/mute")) return response.end("hello");
     return response.end(body.data.challenge);
+  }
+  if (path === "/slack") {
+    alerts.push(body.text);
+    return response.end("ok");
   }
   const id = String(request.headers["webhook-id"]);
   received.push({ path, id, body, raw, headers: request.headers });
@@ -145,8 +150,57 @@ async function troubles() {
   await bob("DELETE", "/me");
 }
 
+async function services() {
+  const cat = await signIn(`cat-${run}`);
+  const shop = await project(cat, "Services", "/ok");
+  const post = async (key: string, body: unknown, headers: Record<string, string> = {}) => {
+    const response = await fetch(`${base}/api/v1/in/${key}`, { method: "POST", headers, body: JSON.stringify(body) });
+    return { status: response.status, body: (await response.json()) as any };
+  };
+  const stripe = { object: "event", id: `evt_${run}`, type: "invoice.paid", data: { object: { amount: 1900 } } };
+  const first = await post(shop.key, stripe);
+  const second = await post(shop.key, stripe);
+  check("accepts a Stripe webhook at a secret address, once", first.status === 202 && second.body.duplicate === true && second.body.id === first.body.id, [first, second]);
+  const git = await post(shop.key, { action: "opened", number: 7 }, { "x-github-event": "pull_request", "x-github-delivery": run });
+  await until(state(cat, shop.id), (x) => x.counts.delivered === 2);
+  const got = received.find((r) => r.id === git.body.id);
+  check("names a GitHub webhook and delivers it untouched", got?.body.type === "github.pull_request.opened" && got.body.data.number === 7, got?.body);
+  check("answers 401 to an unknown address", (await post(`rl_${"x".repeat(43)}`, {})).status === 401);
+  check("answers 400 to a list", (await post(shop.key, [1])).status === 400);
+
+  check("sends a test event of my choice", (await cat("POST", `/projects/${shop.id}/test`, { type: "stock.low", data: { left: 2 } })).status === 202);
+  check("refuses a test event without data", (await cat("POST", `/projects/${shop.id}/test`, { type: "x" })).status === 400);
+  const s = await until(state(cat, shop.id), (x) => x.counts.delivered === 3);
+  check("counts the day's tries", s.health.reduce((n, h) => n + h.ok, 0) === 3, s.health.at(-1));
+  const found = (await cat("GET", `/projects/${shop.id}?search=stock`)).body.events;
+  check("finds events by type", found.length === 1 && found[0].type === "stock.low", found);
+  const list = (await cat("GET", "/projects")).body;
+  check("shows each project's health in the list", list[0].health.ready === true && list[0].health.attention === 0, list);
+
+  check("refuses an alert address outside Slack and Discord", (await cat("PUT", `/projects/${shop.id}/alert`, { url: "https://evil.example/services/a" })).status === 400);
+  await cat("PUT", `/projects/${shop.id}/alert`, { url: `http://localhost:${PORT}/slack` });
+  await cat("PATCH", `/projects/${shop.id}`, { name: "Renamed" });
+  check("sends a test alert with the project's current name", (await cat("POST", `/projects/${shop.id}/alert`)).status === 200 && alerts[0]?.startsWith("*Renamed*"), alerts);
+  const shown = JSON.stringify((await state(cat, shop.id)()).alert);
+  check("never shows the alert's full address again", !shown.includes("localhost"), shown);
+  check("turns alerts off", (await cat("DELETE", `/projects/${shop.id}/alert`)).status === 200 && (await state(cat, shop.id)()).alert === null);
+  const stranger = await signIn(`dan-${run}`);
+  const answers = await Promise.all((["PUT", "POST", "DELETE"] as const).map((m) => stranger(m, `/projects/${shop.id}/alert`, m === "PUT" ? { url: "https://hooks.slack.com/services/a/b/c" } : undefined)));
+  check("answers 404 to another account on alerts", answers.every((a) => a.status === 404), answers);
+
+  const other = await signIn(`cat-${run}`);
+  check("signs out every device at once", (await cat("POST", "/signout-all")).status === 200 && (await other("GET", "/me")).status === 401);
+  await (await signIn(`cat-${run}`))("DELETE", "/me");
+  await stranger("DELETE", "/me");
+}
+
+async function status() {
+  const report = await (await fetch(`${base}/api/status`)).json() as any;
+  check("measures its own status with a real delivery", report.parts.length === 2 && report.parts.every((p: any) => p.ok && p.expected >= 1 && p.days.length === 30), report);
+}
+
 try {
-  await Promise.all([deliveries(), troubles()]);
+  await Promise.all([deliveries(), troubles(), services(), status()]);
 } finally {
   receiver.close();
   receiver.closeAllConnections();

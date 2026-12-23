@@ -1,9 +1,10 @@
 import { ArrowRight, Plus } from "lucide-react";
 import { useState } from "react";
+import { Health } from "@/components/health.tsx";
 import { Button } from "@/components/ui/button.tsx";
 import { Dialog } from "@/components/ui/dialog.tsx";
 import { Field } from "@/components/ui/input.tsx";
-import type { Me, ProjectSummary } from "@/lib/platform-types.ts";
+import type { Me, ProjectHealth, ProjectListItem, ProjectSummary } from "@/lib/platform-types.ts";
 import { request, useAction, useApi, when } from "@/lib/platform.ts";
 import { Link, navigate } from "@/lib/router.tsx";
 import { Loading, Problem } from "./shared.tsx";
@@ -27,8 +28,16 @@ export function UsageBar({ me }: { me: Me }) {
   );
 }
 
+function condition(h: ProjectHealth | null): [string, string] {
+  if (!h) return ["Can't read its state right now", "text-wait"];
+  if (!h.ready) return ["Setup not finished", "text-faint"];
+  if (h.attention) return [`${h.attention.toLocaleString("en")} set aside`, "text-bad"];
+  if (h.retrying) return [`${h.retrying.toLocaleString("en")} being retried`, "text-wait"];
+  return ["Delivering", "text-ok"];
+}
+
 export function Projects({ me }: { me: Me }) {
-  const { data, error, reload } = useApi<ProjectSummary[]>("/projects");
+  const { data, error, reload } = useApi<ProjectListItem[]>("/projects", 15_000);
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
   const action = useAction();
@@ -51,9 +60,11 @@ export function Projects({ me }: { me: Me }) {
       ) : (
         <ul className="mt-8 border-t border-line">
           {data.map((p) => (
-            <li key={p.id}><Link href={`/app/projects/${p.id}`} className="group flex items-center gap-4 border-b border-line px-2 py-5 transition-colors hover:bg-panel">
-              <span className="min-w-0 flex-1 truncate text-lg font-medium">{p.name}</span>
-              <span className="text-sm text-faint">{p.owner ? `Shared by ${p.owner}` : `Created ${when(p.createdAt)}`}</span>
+            <li key={p.id}><Link href={`/app/projects/${p.id}`} className="group flex items-center gap-x-8 gap-y-4 border-b border-line px-2 py-5 transition-colors hover:bg-panel">
+              <span className="min-w-0 flex-1"><span className="block truncate text-lg font-medium">{p.name}</span>
+                <span className="text-sm text-faint">{p.owner ? `Shared by ${p.owner}` : `Created ${when(p.createdAt)}`}</span></span>
+              {p.health && <span className="max-md:hidden"><Health small hours={p.health.hours} /></span>}
+              <span className={`text-right text-sm sm:w-40 ${condition(p.health)[1]}`}>{condition(p.health)[0]}</span>
               <ArrowRight className="size-4 text-faint transition-transform group-hover:translate-x-1 group-hover:text-ink" />
             </Link></li>
           ))}

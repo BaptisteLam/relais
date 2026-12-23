@@ -80,6 +80,10 @@ Diagnostic sur les vraies livraisons, à partir des essais seulement, jamais du 
 
 Accueil, tarifs, comparatif sourcé et daté, sécurité, documentation, MCP, statut mesuré. Le tableau animé reste la signature ; composants shadcn/ui ; mêmes références Neon et Vercel.
 
+**Direction visuelle (demandée le 23 décembre : « une vraie patte », choix de Claude).** Repérage : Oxide, Resend, Inngest, Trigger.dev, turbopuffer. Les plus marquants ont un objet physique qu'on retient. Celui de Relais : un rideau de 200 tubes néon, un par message. La couleur dit toujours un état réel ; sans message, une boucle est affichée et annoncée comme un aperçu. Les chiffres sont en matrice de points. Le tableau est ce rideau vu de face.
+
+**Ajouts pour couvrir les cas d'usage (choix de Claude).** Adresse de réception pour Stripe, GitHub et Shopify ; alertes Slack et Discord ; santé sur 24 h ; recherche ; événement de test libre ; déconnexion de tous les appareils ; palette de navigation.
+
 ## Technique
 
 - D1 : comptes, sessions, projets, empreintes des clés, usage mensuel.

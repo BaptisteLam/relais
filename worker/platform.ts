@@ -1,9 +1,11 @@
 import { exports } from "cloudflare:workers";
 import { z } from "zod";
+import { checkAlertUrl } from "../src/core/alerts.ts";
 import { checkEndpoint } from "../src/core/endpoint.ts";
+import { readInbound } from "../src/core/inbound.ts";
 import { PLANS } from "../src/core/plans.ts";
 import { ActionSchema } from "../src/core/remedies.ts";
-import type { Me, ProjectState, ProjectSummary } from "../src/lib/platform-types.ts";
+import type { Me, ProjectListItem, ProjectState, ProjectSummary } from "../src/lib/platform-types.ts";
 import { clearSession, currentUser, isLocal, sessionToken } from "./auth.ts";
 import { billingReady, handleBilling, stopBilling } from "./billing.ts";
 import * as db from "./db.ts";
@@ -46,25 +48,44 @@ async function store(env: Env, owner: Owner, type: string, data: unknown, key: s
   return Response.json(accepted, { status: 202 });
 }
 
-/** POST /api/v1/events: the public API. It only accepts an API key, never the browser session. */
-export async function handleIngest(request: Request, env: Env): Promise<Response> {
-  if (request.method !== "POST") return fail(405, "Use POST.", { allow: "POST" });
-  const secret = /^Bearer (rl_[\w-]{43})$/.exec(request.headers.get("authorization") ?? "")?.[1];
-  const owner = secret ? await db.projectForKey(env.DB, secret) : null;
-  if (!owner) return fail(401, "Send a valid API key: Authorization: Bearer rl_…");
-  if (!(await env.INGEST_LIMIT.limit({ key: owner.projectId })).success) {
-    return fail(429, "Too many requests. A project accepts 300 events every 10 seconds.", { "retry-after": "10" });
-  }
-  const key = request.headers.get("idempotency-key");
-  if (key !== null && (key === "" || key.length > 200)) return fail(400, "Idempotency-Key must be 1 to 200 characters.");
+async function sender(env: Env, key: string | undefined, help: string): Promise<Owner | Response> {
+  const owner = key && /^rl_[\w-]{43}$/.test(key) ? await db.projectForKey(env.DB, key) : null;
+  if (!owner) return fail(401, help);
+  const { success } = await env.INGEST_LIMIT.limit({ key: owner.projectId });
+  return success ? owner : fail(429, "Too many requests. A project accepts 300 events every 10 seconds.", { "retry-after": "10" });
+}
+
+async function readEvent(request: Request): Promise<unknown> {
   const text = await readCapped(request, MAX_EVENT_BYTES);
   if (text === null) return fail(413, "An event can be 256 KB at most.");
-  let json: unknown;
   try {
-    json = JSON.parse(text);
+    return JSON.parse(text);
   } catch {
     return fail(400, "The body isn't valid JSON.");
   }
+}
+
+/** POST /api/v1/in/:key: for services such as Stripe or GitHub, which can only be given an address. */
+export async function handleInbound(request: Request, env: Env, key: string): Promise<Response> {
+  if (request.method !== "POST") return fail(405, "Use POST.", { allow: "POST" });
+  const owner = await sender(env, key, "This address doesn't exist, or its key was revoked.");
+  if (owner instanceof Response) return owner;
+  const json = await readEvent(request);
+  if (json instanceof Response) return json;
+  if (typeof json !== "object" || json === null || Array.isArray(json)) return fail(400, "The body must be a JSON object. In GitHub, set the content type to application/json.");
+  const { type, key: repeat } = readInbound(request.headers, json as Record<string, unknown>);
+  return store(env, owner, type, json, repeat);
+}
+
+/** POST /api/v1/events: the public API. It only accepts an API key, never the browser session. */
+export async function handleIngest(request: Request, env: Env): Promise<Response> {
+  if (request.method !== "POST") return fail(405, "Use POST.", { allow: "POST" });
+  const owner = await sender(env, /^Bearer (.+)$/.exec(request.headers.get("authorization") ?? "")?.[1], "Send a valid API key: Authorization: Bearer rl_…");
+  if (owner instanceof Response) return owner;
+  const key = request.headers.get("idempotency-key");
+  if (key !== null && (key === "" || key.length > 200)) return fail(400, "Idempotency-Key must be 1 to 200 characters.");
+  const json = await readEvent(request);
+  if (json instanceof Response) return json;
   const event = EventBody.safeParse(json);
   if (!event.success) return fail(400, `${event.error.issues[0]!.message}. Expected {"type": "order.paid", "data": {…}}.`);
   return store(env, owner, event.data.type, event.data.data, key);
@@ -105,13 +126,15 @@ async function handleProject(request: Request, env: Env, url: URL, user: db.User
       const state = url.searchParams.get("state");
       const before = Number(url.searchParams.get("before")) || null;
       if (state !== null && !STATES.includes(state)) return fail(400, "Unknown state.");
-      const [activity, keys] = await Promise.all([target.activity({ state, before }), db.listKeys(env.DB, project.id)]);
+      const search = url.searchParams.get("search")?.trim().slice(0, 100) || null;
+      const [activity, keys] = await Promise.all([target.activity({ state, before, search }), db.listKeys(env.DB, project.id)]);
       return Response.json({ project: summary(project), keys, ...activity } satisfies ProjectState);
     }
     case "PATCH ": {
       const body = await readBody(request, Name);
       if (!body) return fail(400, "Enter a name of 60 characters at most.");
       await db.renameProject(env.DB, project.id, body.name);
+      await target.rename(body.name);
       return Response.json({ ok: true });
     }
     case "DELETE ":
@@ -129,8 +152,29 @@ async function handleProject(request: Request, env: Env, url: URL, user: db.User
     case "POST verify":
       if (!(await env.CREATE_LIMIT.limit({ key: `verify:${user.id}` })).success) return fail(429, "Too many checks. Wait a minute and try again.");
       return Response.json(await target.verify());
-    case "POST test":
-      return store(env, { projectId: project.id, userId: project.ownerId, plan: project.ownerPlan }, "relais.test", { message: "Hello from Relais" }, null);
+    case "POST test": {
+      const custom = await readEvent(request);
+      if (custom instanceof Response) return custom;
+      const event = EventBody.safeParse(custom);
+      if (!event.success) return fail(400, `${event.error.issues[0]!.message}.`);
+      const { type, data } = event.data;
+      return store(env, { projectId: project.id, userId: project.ownerId, plan: project.ownerPlan }, type, data, null);
+    }
+    case "PUT alert": {
+      const body = await readBody(request, Url);
+      const checked = checkAlertUrl(body?.url ?? "", isLocal(env, url));
+      if ("error" in checked) return fail(400, checked.error);
+      await target.setAlert({ ...checked, name: project.name, link: `${url.origin}/app/projects/${project.id}` });
+      return Response.json({ ok: true });
+    }
+    case "POST alert": {
+      if (!(await env.CREATE_LIMIT.limit({ key: `alert:${user.id}` })).success) return fail(429, "Too many tests. Wait a minute and try again.");
+      const error = await target.alert({ kind: "test" });
+      return error ? fail(502, error) : Response.json({ ok: true });
+    }
+    case "DELETE alert":
+      await target.setAlert(null);
+      return Response.json({ ok: true });
     case "GET secret":
       return Response.json({ secret: await target.secret() });
     case "POST secret":
@@ -191,6 +235,10 @@ export async function handlePlatform(request: Request, env: Env, url: URL, path:
     await db.endSession(env.DB, sessionToken(request)!);
     return Response.json({ ok: true }, { headers: { "set-cookie": clearSession } });
   }
+  if (resource === "signout-all" && request.method === "POST") {
+    await db.endAllSessions(env.DB, user.id);
+    return Response.json({ ok: true }, { headers: { "set-cookie": clearSession } });
+  }
   if (resource === "me") return handleMe(request, env, user);
   if (resource === "billing") return handleBilling(request, env, url, user, id);
   if (resource === "team") return handleTeam(request, env, user, path.slice(1));
@@ -198,7 +246,11 @@ export async function handlePlatform(request: Request, env: Env, url: URL, path:
   if (resource === "invites") return handleInvite(request, env, user, id);
   if (resource !== "projects") return notFound();
   if (!id) {
-    if (request.method === "GET") return Response.json((await db.accessibleProjects(env.DB, user.id)).map(summary));
+    if (request.method === "GET") {
+      const projects = await db.accessibleProjects(env.DB, user.id);
+      return Response.json(await Promise.all(projects.map(async (p): Promise<ProjectListItem> =>
+        ({ ...summary(p), health: await object(p.id).health().catch(() => null) }))));
+    }
     if (request.method !== "POST") return fail(405, "Use GET or POST.");
     const body = await readBody(request, Name);
     if (!body) return fail(400, "Enter a name of 60 characters at most.");

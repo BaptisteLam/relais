@@ -1,11 +1,11 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button.tsx";
 import { Code } from "@/components/ui/copy.tsx";
 import { Dialog } from "@/components/ui/dialog.tsx";
 import { Field } from "@/components/ui/input.tsx";
-import type { ApiKey, ProjectState } from "@/lib/platform-types.ts";
+import type { AlertState, ApiKey, ProjectState } from "@/lib/platform-types.ts";
 import { request, useAction, useApi, when } from "@/lib/platform.ts";
-import { navigate } from "@/lib/router.tsx";
+import { Link, navigate } from "@/lib/router.tsx";
 import { ProjectHeader } from "./project.tsx";
 import { ConfirmDelete, Loading, Problem, Section } from "./shared.tsx";
 
@@ -54,7 +54,9 @@ function Keys({ projectId, keys, reload }: { projectId: string; keys: ApiKey[]; 
       )}
       <Button variant="outline" className="mt-5" onClick={() => { setSecret(null); setAdding(true); }}>New key</Button>
       <Dialog open={adding} onOpenChange={setAdding} title={secret ? "Copy your key" : "New key"} description={secret ? "We only keep a fingerprint of it, so it won't be shown again." : undefined}>
-        {secret ? <div className="grid gap-5"><Code text={secret} label="Copy the key" /><Button onClick={() => setAdding(false)}>I've saved it</Button></div>
+        {secret ? <div className="grid min-w-0 gap-5"><Code text={secret} label="Copy the key" />
+            <div className="grid min-w-0 gap-2"><p className="text-sm text-soft">For Stripe, GitHub or another service, paste this address there instead. <Link href="/docs#services" className="link text-ink">How</Link></p>
+              <Code text={`${window.location.origin}/api/v1/in/${secret}`} label="Copy the address" /></div><Button onClick={() => setAdding(false)}>I've saved it</Button></div>
           : <KeyForm projectId={projectId} onCreated={(value) => { setSecret(value); reload(); }} />}
       </Dialog>
       <Dialog open={revoking !== null} onOpenChange={() => setRevoking(null)} title={`Revoke "${revoking?.name}"?`} description="Apps using this key stop being able to send events immediately.">
@@ -85,11 +87,39 @@ function Secret({ projectId }: { projectId: string }) {
   );
 }
 
+function Alerts({ projectId, alert, reload }: { projectId: string; alert: AlertState | null; reload: () => void }) {
+  const [url, setUrl] = useState("");
+  const [sent, setSent] = useState(false);
+  const { busy, error, run } = useAction();
+  const path = `/projects/${projectId}/alert`;
+  const service = alert?.kind === "discord" ? "Discord" : "Slack";
+  if (!alert) return (
+    <form className="grid gap-4" onSubmit={(e) => { e.preventDefault(); void run(async () => { await request("PUT", path, { url: url.trim() }); setUrl(""); reload(); }); }}>
+      <Field label="Slack or Discord webhook address" type="url" inputMode="url" required value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://hooks.slack.com/services/…" autoComplete="off" error={error}
+        hint="In Slack, create an incoming webhook. In Discord, open a channel's settings, then Integrations." />
+      <Button type="submit" className="justify-self-start" disabled={busy || !url.trim()}>{busy ? "Saving…" : "Turn on alerts"}</Button>
+    </form>
+  );
+  return (
+    <div className="grid gap-4">
+      <p><span className="text-ok">On</span> <span className="text-soft">{service}, address ending in {alert.hint}</span></p>
+      {(error ?? alert.error) ? <p role="alert" className="text-sm text-bad">{error ?? `The last alert wasn't sent. ${alert.error}`}</p> : sent && <p role="status" className="text-sm text-ok">Sent. Look in {service}.</p>}
+      <div className="flex flex-wrap gap-3">
+        <Button variant="outline" disabled={busy} onClick={() => run(async () => { setSent(false); try { await request("POST", path); setSent(true); } finally { reload(); } })}>Send a test alert</Button>
+        <Button variant="ghost" disabled={busy} onClick={() => run(async () => { await request("DELETE", path); setSent(false); reload(); })}>Turn off</Button>
+      </div>
+    </div>
+  );
+}
+
 export function Settings({ id }: { id: string }) {
   const { data, error, reload } = useApi<ProjectState>(`/projects/${id}`);
   const [name, setName] = useState<string | null>(null);
   const rename = useAction();
   const verify = useAction();
+  const loaded = data !== null;
+  // The page is drawn after the browser looked for the anchor.
+  useEffect(() => { if (loaded && window.location.hash) document.getElementById(window.location.hash.slice(1))?.scrollIntoView(); }, [loaded]);
   if (!data) return error ? <Problem error={error} retry={reload} /> : <Loading />;
   const { project, endpoint, keys } = data;
   const typed = name ?? project.name;
@@ -119,6 +149,7 @@ export function Settings({ id }: { id: string }) {
           )}
         </Section>
         <Section title="API keys" description="Your app sends events with one of these."><Keys projectId={id} keys={keys} reload={reload} /></Section>
+        <Section id="alerts" title="Alerts" description="One message when deliveries keep failing, one when they recover."><Alerts projectId={id} alert={data.alert} reload={reload} /></Section>
         <Section title="Signing secret" description="Use it to check that an event really comes from Relais. It works with any Standard Webhooks library."><Secret projectId={id} /></Section>
         {!project.owner && <Section title="Delete project" description="Removes its events, keys and history for good. Events not delivered yet are lost.">
           <ConfirmDelete button="Delete project" title={`Delete "${project.name}"?`} description="This can't be undone." expected={project.name}

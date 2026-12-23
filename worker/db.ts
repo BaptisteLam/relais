@@ -70,6 +70,8 @@ export async function endSession(db: D1Database, token: string): Promise<void> {
   await db.prepare(`DELETE FROM sessions WHERE token_hash = ?`).bind(await sha256(token)).run();
 }
 
+export const endAllSessions = (db: D1Database, userId: string) => db.prepare(`DELETE FROM sessions WHERE user_id = ?`).bind(userId).run();
+
 /** Null when the plan's project limit is reached. The check and the insert are one statement. */
 export function createProject(db: D1Database, user: User, name: string, now: number): Promise<ProjectRow | null> {
   return db.prepare(

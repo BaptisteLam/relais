@@ -17,6 +17,8 @@ const ROWS: [string, (p: Plan) => string][] = [
   ["People", (p) => (p.members === 1 ? "1" : `Up to ${p.members}`)],
   ["Retries over about 24 hours", () => "Included"],
   ["Signed deliveries", () => "Included"],
+  ["Webhooks from Stripe, GitHub, Shopify", () => "Included"],
+  ["Slack and Discord alerts", () => "Included"],
   ["Diagnosis by simple rules", () => "Included"],
   ["MCP server for your AI agent", () => "Included"],
   // Sold as available only once its accuracy is published.

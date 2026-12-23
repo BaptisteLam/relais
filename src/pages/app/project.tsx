@@ -1,12 +1,16 @@
-import { Check, RotateCcw, Send } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { Check, RotateCcw, Search, Send } from "lucide-react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Board, type BoardState } from "@/components/board.tsx";
+import { Health } from "@/components/health.tsx";
 import { EventState } from "@/components/event-state.tsx";
 import { Button } from "@/components/ui/button.tsx";
+import { Dialog } from "@/components/ui/dialog.tsx";
+import { Field, Input } from "@/components/ui/input.tsx";
 import { Code } from "@/components/ui/copy.tsx";
 import type { ProjectState } from "@/lib/platform-types.ts";
 import { fullDate, request, useAction, useApi, when } from "@/lib/platform.ts";
 import { Link, navigate } from "@/lib/router.tsx";
+import { HANDLER, sendSnippet } from "@/lib/snippets.ts";
 import { ActiveSettings, DiagnosisPanel } from "./diagnosis.tsx";
 import { EndpointForm, KeyForm } from "./settings.tsx";
 import { Loading, Problem } from "./shared.tsx";
@@ -36,9 +40,13 @@ function toBoard({ board, counts }: ProjectState): BoardState {
 
 export function ProjectPage({ id }: { id: string }) {
   const [filter, setFilter] = useState("");
+  const [typed, setTyped] = useState("");
+  const [search, setSearch] = useState("");
+  const [testing, setTesting] = useState(false);
+  useEffect(() => { const wait = setTimeout(() => { setSearch(typed.trim()); setPages([]); }, 300); return () => clearTimeout(wait); }, [typed]);
   const [pages, setPages] = useState<number[]>([]);
   const before = pages.at(-1);
-  const query = new URLSearchParams({ ...(filter && { state: filter }), ...(before && { before: String(before) }) }).toString();
+  const query = new URLSearchParams({ ...(filter && { state: filter }), ...(search && { search }), ...(before && { before: String(before) }) }).toString();
   const { data, error, reload } = useApi<ProjectState>(`/projects/${id}${query && `?${query}`}`, 2000);
   // Changing the filter loads another path: keep showing the page meanwhile.
   const [shown, setShown] = useState<ProjectState | null>(null);
@@ -68,22 +76,27 @@ export function ProjectPage({ id }: { id: string }) {
             : counts.retrying ? `${counts.retrying} being retried.` : total ? "Every event is delivered or on its way." : "No events yet."}
         </p>
         {counts.attention > 0 && <Button size="sm" disabled={busy} onClick={() => act("/replay")}><RotateCcw />Send them again</Button>}
-        <Button size="sm" variant="outline" disabled={busy || !endpoint} onClick={() => act("/test")}><Send />Send a test event</Button>
+        <Button size="sm" variant="outline" disabled={busy || !endpoint} onClick={() => setTesting(true)}><Send />Send a test event</Button>
       </div>
+      <TestEvent projectId={id} open={testing} onOpenChange={setTesting} onSent={reload} />
       <div className="mt-5"><Board state={toBoard(state)} /></div>
       <dl className="mt-px grid grid-cols-2 gap-px border border-line bg-line sm:grid-cols-4">
         {([["Delivered", counts.delivered], ["Waiting", counts.pending], ["Retrying", counts.retrying, "text-wait"], ["Set aside", counts.attention, "text-bad"]] as const).map(([name, value, tone]) => (
           <div key={name} className="flex flex-col-reverse bg-ground px-4 py-3">
-            <dt className="text-xs text-soft">{name}</dt><dd className={`text-3xl tracking-tight tabular-nums ${value && tone ? tone : ""}`}>{value.toLocaleString("en")}</dd>
+            <dt className="text-xs text-soft">{name}</dt><dd className={`digits text-4xl ${value && tone ? tone : ""}`}>{value.toLocaleString("en")}</dd>
           </div>
         ))}
       </dl>
 
       <DiagnosisPanel state={state} reload={reload} />
+      {total > 0 && <Health hours={state.health} />}
+      {total > 0 && !state.alert && <p className="mt-5 text-sm text-soft">Nobody is told when deliveries fail. <Link href={`/app/projects/${id}/settings#alerts`} className="link text-ink">Add an alert</Link></p>}
 
       <section className="mt-14">
         <div className="flex flex-wrap items-center justify-between gap-4">
-          <h2 className="text-2xl">Events</h2>
+          <h2 className="mr-auto text-2xl">Events</h2>
+          <div className="relative w-full sm:w-64"><Search aria-hidden="true" className="absolute top-3 left-3 size-4 text-faint" />
+            <Input type="search" aria-label="Search events by type or id" placeholder="Type or event id" value={typed} onChange={(e) => setTyped(e.target.value)} className="pl-9" /></div>
           <div role="group" aria-label="Filter events" className="flex flex-wrap gap-1">
             {FILTERS.map(([value, name]) => (
               <button key={name} aria-pressed={filter === value} onClick={() => { setFilter(value); setPages([]); }}
@@ -91,7 +104,7 @@ export function ProjectPage({ id }: { id: string }) {
             ))}
           </div>
         </div>
-        {state.events.length === 0 ? <p className="mt-5 border border-line px-4 py-10 text-center text-soft">{total ? "No events match this filter." : "Events appear here a moment after your app sends them."}</p> : (
+        {state.events.length === 0 ? <p className="mt-5 border border-line px-4 py-10 text-center text-soft">{total ? (search ? `No event has “${search}” in its type, or this id.` : "No events match this filter.") : "Events appear here a moment after your app sends them."}</p> : (
           <div className="mt-5 overflow-x-auto border border-line" tabIndex={0} role="region" aria-label="Events, scrollable">
             <table className="w-full min-w-[40rem] text-left text-sm">
               <thead className="text-faint"><tr className="border-b border-line">{["Status", "Type", "Event", "Tries", "Received"].map((h) => <th key={h} className="px-4 py-2.5 font-normal">{h}</th>)}</tr></thead>
@@ -120,15 +133,31 @@ export function ProjectPage({ id }: { id: string }) {
   );
 }
 
-const HANDLER = `// Node, Cloudflare Workers, Next.js, Hono, Bun…
-export async function POST(request) {
-  const event = await request.json();
-  if (event.type === "relais.verification") {
-    return new Response(event.data.challenge);
-  }
-  // Verify the webhook-signature header, then handle the event.
-  return new Response("ok");
-}`;
+/** Sends an event of the person's choice, to try their endpoint without leaving the page. */
+function TestEvent({ projectId, open, onOpenChange, onSent }: { projectId: string; open: boolean; onOpenChange: (open: boolean) => void; onSent: () => void }) {
+  const [type, setType] = useState("order.paid");
+  const [text, setText] = useState('{\n  "order": 1042\n}');
+  const { busy, error, run } = useAction();
+  const send = () => run(async () => {
+    let data: unknown;
+    try { data = JSON.parse(text); } catch { throw new Error("The data isn't valid JSON."); }
+    await request("POST", `/projects/${projectId}/test`, { type, data });
+    onSent();
+    onOpenChange(false);
+  });
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange} title="Send a test event" description="It's delivered to your endpoint like any other, and counts in your month.">
+      <form className="grid gap-5" onSubmit={(e) => { e.preventDefault(); void send(); }}>
+        <Field label="Type" value={type} required maxLength={100} onChange={(e) => setType(e.target.value)} autoComplete="off" spellCheck={false} />
+        <div className="grid gap-2"><label htmlFor="test-data" className="text-sm font-medium">Data</label>
+          <textarea id="test-data" value={text} onChange={(e) => setText(e.target.value)} rows={7} spellCheck={false}
+            className="w-full resize-y rounded-md border border-line-strong bg-ground p-3 font-mono text-base text-ink sm:text-[0.8125rem]" /></div>
+        {error && <p role="alert" className="text-sm text-bad">{error}</p>}
+        <Button type="submit" disabled={busy || !type}>{busy ? "Sending…" : "Send event"}</Button>
+      </form>
+    </Dialog>
+  );
+}
 
 /** The four things a new project needs. Only the next one is open. */
 function Setup({ state, reload }: { state: ProjectState; reload: () => void }) {
@@ -140,10 +169,7 @@ function Setup({ state, reload }: { state: ProjectState; reload: () => void }) {
     reload();
     if (!result.ok) throw new Error(result.reason);
   });
-  const curl = `curl ${window.location.origin}/api/v1/events \\
-  -H "Authorization: Bearer ${key ?? "YOUR_API_KEY"}" \\
-  -H "Idempotency-Key: order-1042" \\
-  -d '{"type": "order.paid", "data": {"order": 1042}}'`;
+  const { curl } = sendSnippet(window.location.origin, key ?? undefined);
   const steps: { title: string; done: boolean; body: ReactNode }[] = [
     { title: "Add your endpoint", done: !!endpoint, body: <EndpointForm projectId={project.id} onSaved={reload} /> },
     {

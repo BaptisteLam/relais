@@ -65,7 +65,7 @@ export function Counters({ state }: { state: WorkspaceState | null }) {
       {items.map(([name, value, tone]) => (
         <div key={name} className="flex flex-col-reverse bg-ground px-4 py-3 last:max-sm:col-span-2">
           <dt className="text-xs text-soft">{name}</dt>
-          <dd className={`text-3xl tracking-tight tabular-nums ${tone ?? ""}`}>{value}</dd>
+          <dd className={`digits text-4xl ${tone ?? ""}`}>{value}</dd>
         </div>
       ))}
     </dl>

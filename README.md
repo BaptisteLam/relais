@@ -1,29 +1,36 @@
 # Relais
 
-**A webhook relay you can break on purpose.** It keeps every message it accepts, then explains what went wrong, with a published score for how often the explanation is right.
+**Webhook delivery you can break on purpose.** It keeps every message it accepts, explains why deliveries fail, and publishes how often that explanation is right.
 
-A webhook is the automatic message one site sends another when something happens, such as a payment. If the receiving site is down at that moment, the message can vanish. Relais sits in between, stores the message first, and keeps trying.
+![Two hundred neon tubes, one per message: green ones are delivered, amber ones are being retried](docs/hero.jpg)
 
-**[Open the live demo](https://relais.baptiste-trinitystudio.workers.dev)**. No account needed.
+A webhook is the automatic message one app sends another when something happens, such as a payment. If the other app is down at that moment, the message can vanish. Relais sits in between, stores it first, and keeps trying for about a day.
 
-## Try it
+**[Open the live demo](https://relais.baptiste-trinitystudio.workers.dev)**, no account needed. Send 100 messages, cut the wire, and watch them wait. In the image above, every tube is a real message.
 
-Use the [console](https://relais.baptiste-trinitystudio.workers.dev/console), or run it yourself:
+## What's inside
+
+- **A relay.** Stored before it's acknowledged, signed with [Standard Webhooks](https://www.standardwebhooks.com), retried ten times, then set aside for a person.
+- **A diagnosis.** It reads the delivery log, names one of nine causes or says "undetermined", and cites its evidence. A person approves every fix.
+- **A published score.** 40 failures kept apart from tuning, with every mistake shown.
+- **An MCP server.** An AI agent can investigate and suggest. No tool applies a change.
+- **A service around it.** Accounts, projects, teams, plans, Slack and Discord alerts, webhooks from Stripe, GitHub or Shopify, and a status page that measures itself.
+
+## Run it
 
 ```bash
 npm install
+npx cf d1 migrations apply 2874ed92-3f48-4dd3-81a0-3d5174a37fa2 --local
 npm run dev
 ```
 
-In the console, send 100 messages, choose one of nine failures, and ask for the cause. You can also kill the relay in the middle of a delivery.
-
-The diagnosis uses Claude when a key is present. Without one, a rule engine answers and the interface says so. The live demo has no key yet.
-
-On real projects the diagnosis reads delivery attempts only, never the body of an event. An AI agent can investigate through the MCP server at `/mcp`: six tools to read, diagnose and suggest. None of them applies a change; a signed-in person does that on the project page. `npm run smoke:mcp` checks it against a local server.
+Locally, simple rules give the diagnosis, so tests cost nothing and always answer the same. To try the open model on your own Cloudflare account:
 
 ```bash
-cp .dev.vars.example .dev.vars   # then add your ANTHROPIC_API_KEY
+DIAGNOSIS_MODEL=@cf/openai/gpt-oss-120b npm run dev
 ```
+
+It uses Cloudflare's free daily allowance. Relais stops below it, and the rules answer until midnight UTC.
 
 ## Payments
 
@@ -42,14 +49,16 @@ A plan changes only after a webhook with a valid signature, and Relais then read
 | Engine | Correct | Wrong cause stated as fact |
 |---|---|---|
 | Simple rules, no AI | 36 / 40 | 4 |
-| Claude | not measured yet | not measured yet |
+| gpt-oss-120b, open model on Workers AI | not measured yet | not measured yet |
 
-Until the second row is filled in, nothing here shows that the model beats the rules. To measure it:
+Until the second row is filled in, nothing here shows that the model beats the rules. To measure a model:
 
 ```bash
-npm run eval -- --engine claude --split dev    # tune on these
-npm run eval -- --engine claude --split test   # then publish this one
+npm run eval -- --engine workers-ai --split dev    # tune on these
+npm run eval -- --engine workers-ai --split test   # then publish this one
 ```
+
+`--engine claude` does the same with Claude and needs an `ANTHROPIC_API_KEY`.
 
 ## How it works
 
@@ -80,7 +89,8 @@ sender -> [ store ] -> [ sign and send ] -> destination
 
 - Failures are simulated, one at a time. Real incidents are messier.
 - Forty cases is a small sample: one or two cases of difference mean little.
-- The rules and the cases were written by the same author, which can favour the rules.
+- One author wrote the failures, the rules and the model's instructions, which can favour both engines.
+- One endpoint per project, no choice of region, no SOC 2, no uptime guarantee. The [comparison](https://relais.baptiste-trinitystudio.workers.dev/compare) says when to choose Svix, Hookdeck, Hook0 or Convoy instead.
 - Retry delays are shortened for the demo, from one to eight seconds.
 
 ## Checks
@@ -90,12 +100,13 @@ npm test              # relay, crashes, faults and fixes, evaluation cases
 npm run build         # type check and production build
 npm run smoke         # every fault end to end, against a running dev server or a URL
 npm run smoke:platform  # accounts, projects and real deliveries, against a running dev server
+npm run smoke:mcp       # the MCP server, with the official client
 npm run smoke:billing   # plans, limits, invoices and teams, against a simulated Stripe
 ```
 
 ## Built with
 
-TypeScript, React, Tailwind CSS, Cloudflare Workers and Durable Objects, the Claude API. The button is adapted from [shadcn/ui](https://ui.shadcn.com) (MIT). Fonts: Geist and Geist Mono (OFL).
+TypeScript, React, Tailwind CSS, Cloudflare Workers, Durable Objects, D1 and Workers AI, the Claude API, Stripe. The neon curtain is plain WebGL 2, without a 3D library. The button is adapted from [shadcn/ui](https://ui.shadcn.com) (MIT). Fonts: Geist, Geist Mono and Doto (OFL).
 
 ## En français
 

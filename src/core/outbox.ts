@@ -14,6 +14,7 @@ const SECRET_OVERLAP_MS = 24 * H;
 /** While paused, one event is tried this often. */
 const PROBE_MS = M;
 const EXCERPT = 400;
+const ALERT_TRIES = 3;
 
 export interface OutboxEvent {
   seq: number;
@@ -28,6 +29,8 @@ export interface OutboxEvent {
 export interface OutboxAttempt extends AttemptResult { n: number; sentAt: number }
 export interface Endpoint { url: string; verified: boolean }
 export interface OutboxCounts { pending: number; retrying: number; delivered: number; attention: number }
+/** One hour of delivery tries. */
+export interface HealthHour { at: number; ok: number; failed: number; ms: number }
 export type Deliver = (event: { id: string; payload: string }, url: string, secrets: string[], timeoutMs: number) => Promise<AttemptResult>;
 
 const EVENT = `seq, id, type, bytes, state, attempts, created_at AS createdAt, next_at AS nextAt`;
@@ -56,6 +59,8 @@ export class Outbox {
       n INTEGER PRIMARY KEY AUTOINCREMENT, event_id TEXT NOT NULL, sent_at INTEGER NOT NULL,
       status INTEGER, body TEXT NOT NULL, duration_ms INTEGER NOT NULL, server_time INTEGER)`);
     sql.all(`CREATE INDEX IF NOT EXISTS attempts_event ON attempts (event_id)`);
+    // Kept apart from the attempts, so showing a day of health never reads thousands of rows.
+    sql.all(`CREATE TABLE IF NOT EXISTS hours (hour INTEGER PRIMARY KEY, ok INTEGER NOT NULL, failed INTEGER NOT NULL, ms INTEGER NOT NULL)`);
     sql.all(`CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)`);
   }
 
@@ -171,6 +176,10 @@ export class Outbox {
     this.sql.all(
       `INSERT INTO attempts (event_id, sent_at, status, body, duration_ms, server_time) VALUES (?, ?, ?, ?, ?, ?)`,
       row.id, sentAt, result.status, result.body, result.durationMs, result.serverTime);
+    const passed = ok(result.status) ? 1 : 0;
+    this.sql.all(`INSERT INTO hours (hour, ok, failed, ms) VALUES (?, ?, ?, ?)
+      ON CONFLICT (hour) DO UPDATE SET ok = ok + excluded.ok, failed = failed + excluded.failed, ms = ms + excluded.ms`,
+      Math.floor(sentAt / H), passed, 1 - passed, result.durationMs);
     const delay = RETRY_DELAYS_MS[row.attempts];
     if (ok(result.status)) {
       this.sql.all(`UPDATE events SET state = 'delivered' WHERE id = ?`, row.id);
@@ -215,6 +224,7 @@ export class Outbox {
     return this.sql.transaction(() => {
       const old = this.sql.all<{ id: string }>(
         `DELETE FROM events WHERE created_at < ? AND state IN ('delivered', 'attention'${held}) RETURNING id`, now - retentionMs);
+      this.sql.all(`DELETE FROM hours WHERE hour < ?`, Math.floor(now / H) - 48);
       for (const { id } of old) this.sql.all(`DELETE FROM attempts WHERE event_id = ?`, id);
       return old.length;
     });
@@ -254,11 +264,42 @@ export class Outbox {
     return counts;
   }
 
+  /** The last 24 hours, oldest first. `ms` is the average time of a try. */
+  health(now: number): HealthHour[] {
+    const current = Math.floor(now / H);
+    const rows = new Map(this.sql.all<{ hour: number; ok: number; failed: number; ms: number }>(
+      `SELECT * FROM hours WHERE hour > ?`, current - 24).map((r) => [r.hour, r]));
+    return Array.from({ length: 24 }, (_, i) => {
+      const hour = current - 23 + i;
+      const { ok = 0, failed = 0, ms = 0 } = rows.get(hour) ?? {};
+      return { at: hour * H, ok, failed, ms: ok + failed ? Math.round(ms / (ok + failed)) : 0 };
+    });
+  }
+
+  /**
+   * Opens an incident once an event has failed three times, about three minutes in, so a short hiccup stays quiet.
+   * Closes it when nothing is being retried any more. Returns the change to announce, once.
+   */
+  incidentChange(): { kind: "failing"; count: number } | { kind: "recovered"; attention: number } | null {
+    const open = this.get<boolean>("incident") ?? false;
+    const { retrying, stuck } = this.sql.all<{ retrying: number; stuck: number | null }>(
+      `SELECT COUNT(*) AS retrying, SUM(attempts >= ${ALERT_TRIES}) AS stuck FROM events WHERE state = 'pending' AND attempts > 0`)[0]!;
+    if (!open && stuck) {
+      this.set("incident", true);
+      return { kind: "failing", count: retrying };
+    }
+    if (open && retrying === 0) {
+      this.set("incident", false);
+      return { kind: "recovered", attention: this.counts().attention };
+    }
+    return null;
+  }
+
   /** Newest first. `before` is the seq of the last event already shown. */
-  events({ state = null, before = null, limit }: { state?: string | null; before?: number | null; limit: number }): OutboxEvent[] {
+  events({ state = null, before = null, search = null, limit }: { state?: string | null; before?: number | null; search?: string | null; limit: number }): OutboxEvent[] {
     return this.sql.all<OutboxEvent>(
-      `SELECT ${EVENT} FROM events WHERE state = COALESCE(?, state) AND seq < ? ORDER BY seq DESC LIMIT ?`,
-      state, before ?? Number.MAX_SAFE_INTEGER, limit);
+      `SELECT ${EVENT} FROM events WHERE state = COALESCE(?, state) AND seq < ? AND (? IS NULL OR instr(type, ?) > 0 OR instr(id, ?) = 1) ORDER BY seq DESC LIMIT ?`,
+      state, before ?? Number.MAX_SAFE_INTEGER, search, search, search, limit);
   }
 
   event(id: string): (OutboxEvent & { payload: string; tries: OutboxAttempt[] }) | null {
@@ -274,6 +315,11 @@ export class Outbox {
   replay(id: string, now: number): boolean {
     return this.sql.all(
       `UPDATE events SET state = 'pending', attempts = 0, next_at = ? WHERE id = ? AND state != 'in_flight' RETURNING id`, now, id).length > 0;
+  }
+
+  /** Forgets every event. Settings stay. */
+  clear(): void {
+    for (const table of ["events", "attempts", "hours"]) this.sql.all(`DELETE FROM ${table}`);
   }
 
   replayAll(now: number): number {

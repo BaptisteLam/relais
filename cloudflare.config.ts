@@ -38,6 +38,7 @@ export default defineConfig(({ mode }) => ({
       Workspace: exports.durableObject({ storage: "sqlite" }),
       Destination: exports.durableObject({ storage: "sqlite" }),
       Project: exports.durableObject({ storage: "sqlite" }),
+      Monitor: exports.durableObject({ storage: "sqlite" }),
       Budget: exports.durableObject({ storage: "sqlite" }),
     },
   },

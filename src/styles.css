@@ -1,6 +1,7 @@
 @import "tailwindcss";
 @import "@fontsource-variable/geist";
 @import "@fontsource-variable/geist-mono";
+@import "@fontsource-variable/doto/rond.css";
 
 @theme {
   --font-sans: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
@@ -40,18 +41,55 @@
     background: radial-gradient(closest-side, var(--glow), transparent); opacity: 0.3; filter: blur(28px);
     transition: background 600ms;
   }
+  /* Numbers are lamps too: a dot-matrix face, used for figures only. */
+  .digits { font-family: "Doto Variable", var(--font-mono); font-variation-settings: "ROND" 100; font-weight: 900; letter-spacing: -0.04em; line-height: 1; font-variant-numeric: tabular-nums; }
+  .link { text-decoration: underline; text-decoration-color: var(--color-line-strong); text-underline-offset: 4px; transition: text-decoration-color 150ms; }
+  .link:hover { text-decoration-color: var(--color-ink); }
+
+  /* Keeps the words readable over the light, without dimming the curtain itself. */
+  .hero-shade { background: radial-gradient(58rem 34rem at 12% 26%, rgb(0 0 0 / 0.94) 45%, transparent), linear-gradient(transparent 78%, #000); }
+
+  @media (width < 48rem) { .hero-shade { background: linear-gradient(#000 38%, transparent 62%); } }
+
+  /* A lying tube. It strikes as it scrolls into view. */
+  .tube { height: 3px; border-radius: 2px; background: #eafff4; box-shadow: 0 0 6px var(--color-ok), 0 0 22px var(--color-ok), 0 0 60px rgb(79 220 160 / 0.45); }
+  .step:nth-child(n + 2) .tube { margin-left: 6px; }
+  .status-tube { height: 4px; border-radius: 2px; background: var(--color-raised); }
+  .status-tube[data-s="ok"] { background: #eafff4; box-shadow: 0 0 8px var(--color-ok), 0 0 34px var(--color-ok), 0 0 90px var(--color-ok); }
+  .status-tube[data-s="wait"] { background: #fff3df; box-shadow: 0 0 8px var(--color-wait), 0 0 34px var(--color-wait), 0 0 90px var(--color-wait); }
+  .status-tube[data-s="bad"] { background: #ffe9e6; box-shadow: 0 0 8px var(--color-bad), 0 0 34px var(--color-bad), 0 0 90px var(--color-bad); }
+  .day { border-radius: 2px; background: var(--color-raised); }
+  .day[data-s="ok"] { background: var(--color-ok); box-shadow: 0 0 14px -2px var(--color-ok); }
+  .day[data-s="wait"] { background: var(--color-wait); box-shadow: 0 0 14px -2px var(--color-wait); }
+  .day[data-s="bad"] { background: var(--color-bad); box-shadow: 0 0 14px -2px var(--color-bad); }
+  .lamp { background: var(--color-ok); box-shadow: 0 0 18px -2px var(--color-ok); }
+  .lamp[data-on="bad"] { background: var(--color-bad); box-shadow: 0 0 18px -2px var(--color-bad); }
+  .sign { stroke: #eafff4; stroke-width: 3.2; filter: drop-shadow(0 0 1.5px var(--color-ok)) drop-shadow(0 0 5px rgb(79 220 160 / 0.8)) drop-shadow(0 0 12px rgb(79 220 160 / 0.6)); }
   .cell { aspect-ratio: 1; background: var(--color-raised); transition: background-color 350ms; }
   .cell[data-s="pending"] { background: #5b6161; }
-  .cell[data-s="in_flight"] { background: var(--color-ink); }
-  .cell[data-s="delivered"] { background: var(--color-ok); }
-  .cell[data-s="retry"] { background: var(--color-wait); }
-  .cell[data-s="attention"] { background: var(--color-bad); }
+  .cell[data-s="in_flight"] { background: #fff; box-shadow: 0 0 10px #fff; }
+  .cell[data-s="delivered"] { background: var(--color-ok); box-shadow: 0 0 9px -1px rgb(79 220 160 / 0.55); }
+  .cell[data-s="retry"] { background: var(--color-wait); box-shadow: 0 0 10px -1px var(--color-wait); animation: stutter 2.4s steps(1) infinite; }
+  .cell[data-s="retry"]:nth-child(3n) { animation-delay: -0.9s; }
+  .cell[data-s="retry"]:nth-child(5n) { animation-delay: -1.7s; }
+  .cell[data-s="attention"] { background: var(--color-bad); box-shadow: 0 0 12px -1px var(--color-bad); }
   .cell-lit { animation: light 400ms ease-out backwards; }
   .overlay { animation: fade 150ms ease-out; }
   .dialog { animation: rise 200ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+  .palette { animation: drop 160ms ease-out; }
   .skeleton { border-radius: 0.375rem; background: var(--color-raised); animation: breathe 1.6s ease-in-out infinite; }
 }
 
+/* Browsers without scroll-driven animations simply show everything lit. */
+@supports (animation-timeline: view()) {
+  .tube, .lamp, .sign { animation: strike linear both; animation-timeline: view(); animation-range: entry 40% cover 32%; }
+  .lamp { animation-range: entry calc(var(--i) * 1%) cover calc(18% + var(--i) * 0.4%); }
+  .sign { animation-range: entry 20% entry 95%; }
+}
+
+@keyframes strike { 0% { opacity: 0.08; } 30% { opacity: 0.08; } 34% { opacity: 1; } 42% { opacity: 0.12; } 58% { opacity: 0.12; } 62% { opacity: 0.9; } 70% { opacity: 0.3; } 78%, 100% { opacity: 1; } }
+@keyframes stutter { 0%, 100% { opacity: 1; } 46% { opacity: 0.35; } 49% { opacity: 1; } 53% { opacity: 0.45; } 56% { opacity: 1; } }
+@keyframes drop { from { opacity: 0; transform: translateY(-0.5rem); } }
 @keyframes light { from { background: var(--color-raised); } }
 @keyframes fade { from { opacity: 0; } }
 @keyframes rise { from { opacity: 0; transform: translateY(0.75rem) scale(0.98); } }
@@ -59,5 +97,6 @@
 
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
+  .tube, .lamp, .sign { animation: none; }
   *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
 }

@@ -1,4 +1,5 @@
-import type { Endpoint, OutboxAttempt, OutboxCounts, OutboxEvent } from "../core/outbox.ts";
+import type { AlertKind } from "../core/alerts.ts";
+import type { Endpoint, HealthHour, OutboxAttempt, OutboxCounts, OutboxEvent } from "../core/outbox.ts";
 import type { Plan, PlanId } from "../core/plans.ts";
 import type { Proposal } from "../core/proposals.ts";
 import type { MessageState } from "../core/relay.ts";
@@ -51,6 +52,12 @@ export interface ProjectActivity {
   proposals: Proposal[];
   controls: Controls;
   held: number;
+  health: HealthHour[];
+  alert: AlertState | null;
 }
+export interface AlertState { kind: AlertKind; hint: string; error: string | null }
+export interface ProjectHealth { hours: HealthHour[]; ready: boolean; retrying: number; attention: number }
+/** Health is null when the project didn't answer in time. */
+export interface ProjectListItem extends ProjectSummary { health: ProjectHealth | null }
 export interface ProjectState extends ProjectActivity { project: ProjectSummary; keys: ApiKey[] }
 export type EventDetail = OutboxEvent & { payload: string; tries: OutboxAttempt[] };
