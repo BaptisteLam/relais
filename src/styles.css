@@ -59,7 +59,6 @@
   .day[data-s="bad"] { background: var(--color-bad); box-shadow: 0 0 14px -2px var(--color-bad); }
   .lamp { background: var(--color-ok); box-shadow: 0 0 18px -2px var(--color-ok); }
   .lamp[data-on="bad"] { background: var(--color-bad); box-shadow: 0 0 18px -2px var(--color-bad); }
-  .sign { stroke: #eafff4; stroke-width: 3.2; filter: drop-shadow(0 0 1.5px var(--color-ok)) drop-shadow(0 0 5px rgb(79 220 160 / 0.8)) drop-shadow(0 0 12px rgb(79 220 160 / 0.6)); }
   .cell { aspect-ratio: 1; background: var(--color-raised); transition: background-color 350ms; }
   .cell[data-s="pending"] { background: #5b6161; }
   .cell[data-s="in_flight"] { background: #fff; box-shadow: 0 0 10px #fff; }
@@ -72,17 +71,40 @@
   .overlay { animation: fade 150ms ease-out; }
   .dialog { animation: rise 200ms cubic-bezier(0.2, 0.8, 0.2, 1); }
   .palette { animation: drop 160ms ease-out; }
+
+  /* The name at the foot of the page: lit cubes that fall into place in pieces, then turn under the pointer. */
+  .cubes { container-type: inline-size; }
+  .cubes-floor { --u: calc(100cqw / var(--columns)); position: relative; height: calc(var(--u) * 7); }
+  /* Pieces come in from the top edge, so they never cover the links above. */
+  [data-landed].cubes-floor { clip-path: inset(calc(var(--u) * -1) calc(var(--u) * -1) calc(var(--u) * -1.2)); }
+  .piece { opacity: 0; }
+  [data-landed] .piece { opacity: 1; animation: fall 720ms steps(9, end) calc(var(--order) * 85ms) backwards; }
+  .cubelet { position: absolute; left: calc(var(--x) * var(--u)); top: calc(var(--y) * var(--u)); width: var(--u); height: var(--u); padding: calc(var(--u) * 0.035); }
+  .cubelet-body { position: relative; width: 100%; height: 100%; pointer-events: none; }
+  .cubelet i { --d: calc(var(--u) * 0.465); position: absolute; inset: 0; border-radius: 12%; border: calc(var(--u) * 0.075) solid #17191a; transform-origin: 50% 50% calc(var(--d) * -1);
+    background: radial-gradient(circle at 50% 42%, var(--hot), var(--face) 78%) padding-box; box-shadow: inset 0 0 calc(var(--u) * 0.12) rgb(0 0 0 / 0.35), 0 0 calc(var(--u) * 0.5) calc(var(--u) * -0.12) var(--halo); }
+  .cubelet i:last-child { --face: var(--color-ok); --hot: #a5f5d0; --halo: var(--color-ok); display: none; transform: rotateX(-90deg); }
+  .cubelet-body { transform-origin: 50% 50% calc(var(--u) * -0.465); }
+  .cubelet[data-tone="0"] { --face: #dfe3e2; --hot: #fff; --halo: rgb(255 255 255 / 0.5); }
+  .cubelet[data-tone="1"] { --face: #b3b9b8; --hot: #dde1e0; --halo: rgb(255 255 255 / 0.3); }
+  .cubelet[data-tone="2"] { --face: #858c8b; --hot: #b2b8b7; --halo: rgb(255 255 255 / 0.18); }
+  .cubelet[data-tone="lamp"] { --face: var(--color-ok); --hot: #a5f5d0; --halo: var(--color-ok); }
+  /* 3D only while a cube turns: eighty cubes held in 3D would cost a layer each. */
+  .cubelet[data-turn] { z-index: 1; perspective: calc(var(--u) * 5); }
+  .cubelet[data-turn] i { display: block; backface-visibility: hidden; }
+  .cubelet[data-turn] .cubelet-body { transform-style: preserve-3d; animation: turn 1100ms cubic-bezier(0.6, 0, 0.2, 1); }
   .skeleton { border-radius: 0.375rem; background: var(--color-raised); animation: breathe 1.6s ease-in-out infinite; }
 }
 
 /* Browsers without scroll-driven animations simply show everything lit. */
 @supports (animation-timeline: view()) {
-  .tube, .lamp, .sign { animation: strike linear both; animation-timeline: view(); animation-range: entry 40% cover 32%; }
+  .tube, .lamp { animation: strike linear both; animation-timeline: view(); animation-range: entry 40% cover 32%; }
   .lamp { animation-range: entry calc(var(--i) * 1%) cover calc(18% + var(--i) * 0.4%); }
-  .sign { animation-range: entry 20% entry 95%; }
 }
 
 @keyframes strike { 0% { opacity: 0.08; } 30% { opacity: 0.08; } 34% { opacity: 1; } 42% { opacity: 0.12; } 58% { opacity: 0.12; } 62% { opacity: 0.9; } 70% { opacity: 0.3; } 78%, 100% { opacity: 1; } }
+@keyframes fall { from { transform: translateY(calc(var(--u) * -9)); } }
+@keyframes turn { 0%, 100% { transform: rotateX(0); } 35%, 60% { transform: rotateX(90deg); } }
 @keyframes stutter { 0%, 100% { opacity: 1; } 46% { opacity: 0.35; } 49% { opacity: 1; } 53% { opacity: 0.45; } 56% { opacity: 1; } }
 @keyframes drop { from { opacity: 0; transform: translateY(-0.5rem); } }
 @keyframes light { from { background: var(--color-raised); } }
@@ -92,6 +114,6 @@
 
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
-  .tube, .lamp, .sign { animation: none; }
+  .tube, .lamp, [data-landed] .piece, .cubelet[data-turn] .cubelet-body { animation: none; }
   *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
 }

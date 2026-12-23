@@ -93,7 +93,7 @@ function Footer() {
           ))}
           <p className="max-w-52 text-faint max-md:col-span-2 max-md:max-w-none">In the demo, the shop, its messages and its failures are simulated. Demo workspaces are deleted after 24 hours.</p>
         </div>
-        <Wordmark className="mx-auto mt-16 w-full max-w-4xl" />
+        <Wordmark className="mt-20 mb-10 w-full" />
       </div>
     </footer>
   );
