@@ -1,0 +1,21 @@
+{
+  "compilerOptions": {
+    "target": "ES2023",
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "jsx": "react-jsx",
+    "strict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "resolveJsonModule": true,
+    "allowImportingTsExtensions": true,
+    "erasableSyntaxOnly": true,
+    "verbatimModuleSyntax": true,
+    "types": ["vite/client", "node", "./.cloudflare/types/index.d.ts"],
+    "paths": { "@/*": ["./src/*"] }
+  },
+  "include": ["src", "worker", "evals", "tests", "vite.config.ts", "vitest.config.ts", "cloudflare.config.ts", ".cloudflare/types/index.d.ts"]
+}

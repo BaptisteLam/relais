@@ -1,0 +1,54 @@
+@import "tailwindcss";
+@import "@fontsource-variable/geist";
+@import "@fontsource-variable/geist-mono";
+
+@theme {
+  --font-sans: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "Geist Mono Variable", ui-monospace, monospace;
+  --color-ground: #000;
+  --color-panel: #0a0b0b;
+  --color-raised: #151717;
+  --color-line: #232626;
+  --color-line-strong: #3a3e3e;
+  --color-ink: #ededed;
+  --color-soft: #a3a8a8;
+  --color-faint: #7d8383;
+  --color-ok: #4fdca0;
+  --color-wait: #f2b04c;
+  --color-bad: #ff6b5e;
+}
+
+@layer base {
+  html { color-scheme: dark; background: var(--color-ground); scroll-behavior: smooth; }
+  body { font-family: var(--font-sans); color: var(--color-ink); -webkit-font-smoothing: antialiased; font-size: 1rem; line-height: 1.55; }
+  h1, h2 { font-weight: 400; letter-spacing: -0.05em; line-height: 1.04; text-wrap: balance; }
+  h3 { font-weight: 500; letter-spacing: -0.015em; }
+  p { text-wrap: pretty; }
+  button { cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--color-ink); outline-offset: 3px; }
+  ::selection { background: var(--color-ok); color: #000; }
+}
+
+@layer components {
+  .shell { width: 100%; max-width: 76rem; margin-inline: auto; padding-inline: clamp(1rem, 4vw, 2.5rem); }
+  .tag { font-family: var(--font-mono); font-size: 0.75rem; color: var(--color-faint); }
+
+  /* The board is lit from behind; the light takes the colour of the system's state. */
+  .backlit { position: relative; isolation: isolate; }
+  .backlit::before {
+    content: ""; position: absolute; inset: -3.5rem -2rem; z-index: -1; border-radius: 50%;
+    background: radial-gradient(closest-side, var(--glow), transparent); opacity: 0.3; filter: blur(28px);
+    transition: background 600ms;
+  }
+  .cell { aspect-ratio: 1; background: var(--color-raised); transition: background-color 350ms; }
+  .cell[data-s="pending"] { background: #5b6161; }
+  .cell[data-s="in_flight"] { background: var(--color-ink); }
+  .cell[data-s="delivered"] { background: var(--color-ok); }
+  .cell[data-s="retry"] { background: var(--color-wait); }
+  .cell[data-s="attention"] { background: var(--color-bad); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
+}

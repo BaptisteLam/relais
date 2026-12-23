@@ -1,0 +1,300 @@
+{
+  "engine": "rules",
+  "split": "test",
+  "model": "rules-v1",
+  "promptVersion": null,
+  "date": "2026-12-23",
+  "score": {
+    "total": 40,
+    "correct": 36,
+    "falseClaims": 4,
+    "missed": 0,
+    "noAnswer": 0,
+    "abstentionsExpected": 4,
+    "abstentionsCorrect": 4
+  },
+  "medianMs": null,
+  "costPerDiagnosisUsd": null,
+  "results": [
+    {
+      "id": "test-secret_rotated-1",
+      "expected": "secret_rotated",
+      "note": "injected fault",
+      "actual": "secret_rotated",
+      "summary": "Signatures are rejected although the clocks agree."
+    },
+    {
+      "id": "test-secret_rotated-2",
+      "expected": "secret_rotated",
+      "note": "injected fault",
+      "actual": "secret_rotated",
+      "summary": "Signatures are rejected although the clocks agree."
+    },
+    {
+      "id": "test-secret_rotated-3",
+      "expected": "secret_rotated",
+      "note": "injected fault",
+      "actual": "secret_rotated",
+      "summary": "Signatures are rejected although the clocks agree."
+    },
+    {
+      "id": "test-secret_rotated-4",
+      "expected": "secret_rotated",
+      "note": "injected fault",
+      "actual": "secret_rotated",
+      "summary": "Signatures are rejected although the clocks agree."
+    },
+    {
+      "id": "test-clock_skew-1",
+      "expected": "clock_skew",
+      "note": "injected fault",
+      "actual": "clock_skew",
+      "summary": "Clocks differ by 589 s, beyond the tolerance."
+    },
+    {
+      "id": "test-clock_skew-2",
+      "expected": "clock_skew",
+      "note": "injected fault",
+      "actual": "clock_skew",
+      "summary": "Clocks differ by 381 s, beyond the tolerance."
+    },
+    {
+      "id": "test-clock_skew-3",
+      "expected": "clock_skew",
+      "note": "injected fault",
+      "actual": "clock_skew",
+      "summary": "Clocks differ by 416 s, beyond the tolerance."
+    },
+    {
+      "id": "test-clock_skew-4",
+      "expected": "clock_skew",
+      "note": "injected fault",
+      "actual": "clock_skew",
+      "summary": "Clocks differ by 690 s, beyond the tolerance."
+    },
+    {
+      "id": "test-handler_bug-1",
+      "expected": "handler_bug",
+      "note": "injected fault",
+      "actual": "handler_bug",
+      "summary": "Only payment.succeeded fails; other types pass."
+    },
+    {
+      "id": "test-handler_bug-2",
+      "expected": "handler_bug",
+      "note": "injected fault",
+      "actual": "handler_bug",
+      "summary": "Only invoice.created fails; other types pass."
+    },
+    {
+      "id": "test-handler_bug-3",
+      "expected": "handler_bug",
+      "note": "injected fault",
+      "actual": "handler_bug",
+      "summary": "Only order.shipped fails; other types pass."
+    },
+    {
+      "id": "test-handler_bug-4",
+      "expected": "handler_bug",
+      "note": "injected fault",
+      "actual": "handler_bug",
+      "summary": "Only user.updated fails; other types pass."
+    },
+    {
+      "id": "test-outage-1",
+      "expected": "outage",
+      "note": "injected fault",
+      "actual": "outage",
+      "summary": "Several event types fail with server errors."
+    },
+    {
+      "id": "test-outage-2",
+      "expected": "outage",
+      "note": "injected fault",
+      "actual": "outage",
+      "summary": "Several event types fail with server errors."
+    },
+    {
+      "id": "test-outage-3",
+      "expected": "outage",
+      "note": "injected fault",
+      "actual": "outage",
+      "summary": "Several event types fail with server errors."
+    },
+    {
+      "id": "test-outage-4",
+      "expected": "outage",
+      "note": "injected fault",
+      "actual": "outage",
+      "summary": "Several event types fail with server errors."
+    },
+    {
+      "id": "test-slow_destination-1",
+      "expected": "slow_destination",
+      "note": "injected fault",
+      "actual": "slow_destination",
+      "summary": "Even 2 KB payloads time out."
+    },
+    {
+      "id": "test-slow_destination-2",
+      "expected": "slow_destination",
+      "note": "injected fault",
+      "actual": "slow_destination",
+      "summary": "Even 2 KB payloads time out."
+    },
+    {
+      "id": "test-slow_destination-3",
+      "expected": "slow_destination",
+      "note": "injected fault",
+      "actual": "slow_destination",
+      "summary": "Even 2 KB payloads time out."
+    },
+    {
+      "id": "test-slow_destination-4",
+      "expected": "slow_destination",
+      "note": "injected fault",
+      "actual": "slow_destination",
+      "summary": "Even 2 KB payloads time out."
+    },
+    {
+      "id": "test-oversized_payloads-1",
+      "expected": "oversized_payloads",
+      "note": "injected fault",
+      "actual": "oversized_payloads",
+      "summary": "Only payloads of 16 KB or more time out."
+    },
+    {
+      "id": "test-oversized_payloads-2",
+      "expected": "oversized_payloads",
+      "note": "injected fault",
+      "actual": "oversized_payloads",
+      "summary": "Only payloads of 16 KB or more time out."
+    },
+    {
+      "id": "test-oversized_payloads-3",
+      "expected": "oversized_payloads",
+      "note": "injected fault",
+      "actual": "oversized_payloads",
+      "summary": "Only payloads of 16 KB or more time out."
+    },
+    {
+      "id": "test-oversized_payloads-4",
+      "expected": "oversized_payloads",
+      "note": "injected fault",
+      "actual": "oversized_payloads",
+      "summary": "Only payloads of 16 KB or more time out."
+    },
+    {
+      "id": "test-schema_changed-1",
+      "expected": "schema_changed",
+      "note": "injected fault",
+      "actual": "schema_changed",
+      "summary": "Payloads are rejected with 400."
+    },
+    {
+      "id": "test-schema_changed-2",
+      "expected": "schema_changed",
+      "note": "injected fault",
+      "actual": "schema_changed",
+      "summary": "Payloads are rejected with 422."
+    },
+    {
+      "id": "test-schema_changed-3",
+      "expected": "schema_changed",
+      "note": "injected fault",
+      "actual": "endpoint_moved",
+      "summary": "The endpoint returns 404."
+    },
+    {
+      "id": "test-schema_changed-4",
+      "expected": "schema_changed",
+      "note": "injected fault",
+      "actual": "schema_changed",
+      "summary": "Payloads are rejected with 400."
+    },
+    {
+      "id": "test-endpoint_moved-1",
+      "expected": "endpoint_moved",
+      "note": "injected fault",
+      "actual": "endpoint_moved",
+      "summary": "The endpoint returns 404."
+    },
+    {
+      "id": "test-endpoint_moved-2",
+      "expected": "endpoint_moved",
+      "note": "injected fault",
+      "actual": "schema_changed",
+      "summary": "Payloads are rejected with 400."
+    },
+    {
+      "id": "test-endpoint_moved-3",
+      "expected": "endpoint_moved",
+      "note": "injected fault",
+      "actual": "endpoint_moved",
+      "summary": "The endpoint returns 410."
+    },
+    {
+      "id": "test-endpoint_moved-4",
+      "expected": "endpoint_moved",
+      "note": "injected fault",
+      "actual": "endpoint_moved",
+      "summary": "The endpoint returns 404."
+    },
+    {
+      "id": "test-rate_limited-1",
+      "expected": "rate_limited",
+      "note": "injected fault",
+      "actual": "rate_limited",
+      "summary": "The destination returns 429."
+    },
+    {
+      "id": "test-rate_limited-2",
+      "expected": "rate_limited",
+      "note": "injected fault",
+      "actual": "outage",
+      "summary": "Several event types fail with server errors."
+    },
+    {
+      "id": "test-rate_limited-3",
+      "expected": "rate_limited",
+      "note": "injected fault",
+      "actual": "secret_rotated",
+      "summary": "Signatures are rejected although the clocks agree."
+    },
+    {
+      "id": "test-rate_limited-4",
+      "expected": "rate_limited",
+      "note": "injected fault",
+      "actual": "rate_limited",
+      "summary": "The destination returns 429."
+    },
+    {
+      "id": "test-undetermined-1",
+      "expected": "undetermined",
+      "note": "One event type only: a bug on that type and a full outage look identical.",
+      "actual": "undetermined",
+      "summary": "Only one event type was sent, so a bug and an outage look the same."
+    },
+    {
+      "id": "test-undetermined-2",
+      "expected": "undetermined",
+      "note": "Only large payloads, all timing out: size and slowness can't be separated.",
+      "actual": "undetermined",
+      "summary": "Only large payloads were sent, so size and slowness can't be told apart."
+    },
+    {
+      "id": "test-undetermined-3",
+      "expected": "undetermined",
+      "note": "Rejected signatures with no Date header: secret and clock are both possible.",
+      "actual": "undetermined",
+      "summary": "Authentication fails, but no response carries a clock to compare."
+    },
+    {
+      "id": "test-undetermined-4",
+      "expected": "undetermined",
+      "note": "Two generic failures after a healthy run: too little to name a cause.",
+      "actual": "undetermined",
+      "summary": "Fewer than three failures: not enough to name a cause."
+    }
+  ]
+}

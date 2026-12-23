@@ -1,0 +1,2 @@
+# Optional. Without a key, the console uses the rule engine and says so.
+ANTHROPIC_API_KEY=
