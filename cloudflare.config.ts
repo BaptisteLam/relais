@@ -26,6 +26,8 @@ export default defineConfig(({ mode }) => ({
       // Cloudflare gives 10,000 neurons a day. Stopping below keeps the diagnosis free, on a paid plan too.
       DAILY_NEURONS: bindings.text("9500"),
       DEMO_DAILY_NEURONS: bindings.text("4000"),
+      // Cloudflare's free plan writes 100,000 rows a day for everything. The demo stops here, so it can't block real deliveries.
+      DEMO_DAILY_ROWS: bindings.text(mode === "development" ? "100000000" : "50000"),
       // Claude only: calls a day.
       DAILY_DIAGNOSES: bindings.text("200"),
       // Safety cap for all real projects together, on top of each plan's monthly number.

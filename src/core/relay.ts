@@ -43,12 +43,12 @@ export class Relay {
   constructor(sql: Sql, random: () => number = Math.random) {
     this.sql = sql;
     this.random = random;
-    sql.all(`CREATE TABLE IF NOT EXISTS accepted (id TEXT PRIMARY KEY)`);
+    sql.all(`CREATE TABLE IF NOT EXISTS accepted (id TEXT PRIMARY KEY) WITHOUT ROWID`);
     sql.all(`CREATE TABLE IF NOT EXISTS messages (
       id TEXT PRIMARY KEY, seq INTEGER NOT NULL, type TEXT NOT NULL, bytes INTEGER NOT NULL,
       state TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0,
       next_at INTEGER NOT NULL, lease_until INTEGER NOT NULL DEFAULT 0)`);
-    sql.all(`CREATE INDEX IF NOT EXISTS due ON messages (state, next_at)`);
+    // No index on state: a workspace is small, and each change of state would write the index too.
     sql.all(`CREATE TABLE IF NOT EXISTS attempts (
       n INTEGER PRIMARY KEY AUTOINCREMENT, message_id TEXT NOT NULL, type TEXT NOT NULL,
       bytes INTEGER NOT NULL, sent_at INTEGER NOT NULL, status INTEGER, body TEXT NOT NULL,

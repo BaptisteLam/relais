@@ -16,6 +16,16 @@ export class Budget extends DurableObject<Env> {
     return day;
   }
 
+  /** Counts what was really used, even past a limit. */
+  add(amount: number): void {
+    const day = new Date().toISOString().slice(0, 10);
+    this.ctx.storage.kv.put("usage", { day, used: this.used(day) + amount });
+  }
+
+  hasRoom(limit: number): boolean {
+    return this.used(new Date().toISOString().slice(0, 10)) < limit;
+  }
+
   /** Replaces an amount set aside with the real one. Does nothing if the day has changed. */
   settle(day: string, taken: number, real: number): void {
     const saved = this.ctx.storage.kv.get<{ day: string; used: number }>("usage");

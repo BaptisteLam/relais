@@ -11,8 +11,11 @@ export { Destination } from "./destination.ts";
 export { Monitor } from "./monitor.ts";
 export { Project } from "./project.ts";
 export { Workspace } from "./workspace.ts";
+import { demoRows } from "./workspace.ts";
 
 const ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+const DEMO_FULL = "The demo has used today's allowance, so that real deliveries keep theirs. It opens again at midnight UTC.";
+const demoIsOpen = (env: Env) => demoRows().hasRoom(Number(env.DEMO_DAILY_ROWS));
 const fail = (status: number, error: string) => Response.json({ error }, { status });
 
 async function handle(request: Request, env: Env): Promise<Response> {
@@ -36,6 +39,7 @@ async function handle(request: Request, env: Env): Promise<Response> {
     if (request.method !== "POST") return fail(405, "Use POST.");
     const ip = request.headers.get("cf-connecting-ip") ?? "local";
     if (!(await env.CREATE_LIMIT.limit({ key: ip })).success) return fail(429, "Too many workspaces. Wait a minute and try again.");
+    if (!(await demoIsOpen(env))) return fail(429, DEMO_FULL);
     const created = crypto.randomUUID();
     await exports.Workspace.getByName(created).open();
     return Response.json({ id: created }, { status: 201 });
@@ -49,6 +53,7 @@ async function handle(request: Request, env: Env): Promise<Response> {
 
   switch (action) {
     case "messages":
+      if (!(await demoIsOpen(env))) return fail(429, DEMO_FULL);
       if (!(await workspace.sendMessages(100))) return fail(409, "This workspace is full. Start a new one.");
       break;
     case "fault": {
@@ -80,7 +85,9 @@ export default {
     try {
       return await handle(request, env);
     } catch (error) {
-      console.error("request failed", error instanceof Error ? error.message : error);
+      const message = error instanceof Error ? error.message : String(error);
+      console.error("request failed", message);
+      if (message.includes("free tier")) return fail(503, "Relais has reached today's storage limit. Send again after midnight UTC.");
       return fail(503, "The server is restarting. Everything already accepted is stored; try again in a second.");
     }
   },

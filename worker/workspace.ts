@@ -10,19 +10,24 @@ import { modelFor } from "./model.ts";
 import { durableSql } from "./sql.ts";
 
 const LIFETIME_MS = 24 * 60 * 60 * 1000;
-const MAX_MESSAGES = 2000;
+const MAX_MESSAGES = 500;
+/** Rows written are reported in lots of this size, so that counting them costs little. */
+const REPORT_ROWS = 500;
 const MAX_DIAGNOSES = 8;
 const SIZES_KB = [2, 4, 8, 16, 32, 48, 64];
 
 type StoredDiagnosis = NonNullable<WorkspaceState["diagnosis"]> & { failingTypes: EventType[] };
 
+export const demoRows = () => exports.Budget.getByName("demo-rows");
+
 /** One visitor's relay. Everything it needs to resume is in storage, never only in memory. */
 export class Workspace extends DurableObject<Env> {
   private readonly relay: Relay;
+  private wrote = 0;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
-    this.relay = new Relay(durableSql(ctx.storage));
+    this.relay = new Relay(durableSql(ctx.storage, (rows) => { this.wrote += rows; }));
   }
 
   private get destination() {
@@ -82,7 +87,15 @@ export class Workspace extends DurableObject<Env> {
       await this.ctx.storage.sync();
       this.ctx.abort("Crash requested from the console");
     });
+    if (this.wrote >= REPORT_ROWS || this.relay.nextWake(Date.now()) === null) await this.report();
     await this.schedule();
+  }
+
+  /** Tells the shared counter how much of the day's storage allowance the demo has used. */
+  private async report(): Promise<void> {
+    const rows = this.wrote;
+    this.wrote = 0;
+    if (rows > 0) await demoRows().add(rows);
   }
 
   async state(): Promise<WorkspaceState> {

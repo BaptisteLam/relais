@@ -6,7 +6,7 @@
 
 A webhook is the automatic message one app sends another when something happens, such as a payment. If the other app is down at that moment, the message can vanish. Relais sits in between, stores it first, and keeps trying for about a day.
 
-**[Open the live demo](https://relais.baptiste-trinitystudio.workers.dev)**, no account needed. Send 100 messages, cut the wire, and watch them wait. The cube jams with the wire, and turns again when you reconnect it.
+**[Open the live demo](https://relaishooks.com)**, no account needed. Send 100 messages, cut the wire, and watch them wait. The cube jams with the wire, and turns again when you reconnect it.
 
 ## What's inside
 
@@ -90,7 +90,7 @@ sender -> [ store ] -> [ sign and send ] -> destination
 - Failures are simulated, one at a time. Real incidents are messier.
 - Forty cases is a small sample: one or two cases of difference mean little.
 - One author wrote the failures, the rules and the model's instructions, which can favour both engines.
-- One endpoint per project, no choice of region, no SOC 2, no uptime guarantee. The [comparison](https://relais.baptiste-trinitystudio.workers.dev/compare) says when to choose Svix, Hookdeck, Hook0 or Convoy instead.
+- One endpoint per project, no choice of region, no SOC 2, no uptime guarantee. The [comparison](https://relaishooks.com/compare) says when to choose Svix, Hookdeck, Hook0 or Convoy instead.
 - Retry delays are shortened for the demo, from one to eight seconds.
 
 ## Checks
