@@ -1,7 +1,7 @@
 import { bindings, defineConfig, exports } from "cf/config";
 import * as entrypoint from "./worker/index.ts" with { type: "cf-worker" };
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   worker: {
     name: "relais",
     compatibilityDate: "2026-12-01",
@@ -12,12 +12,19 @@ export default defineConfig({
     env: {
       DIAGNOSIS_MODEL: bindings.text("claude-opus-5-6"),
       DAILY_DIAGNOSES: bindings.text("200"),
+      // "1" only under `vite dev`: allows test sign-in and http://localhost endpoints. Empty in every build.
+      LOCAL_MODE: bindings.text(mode === "development" ? "1" : ""),
+      GITHUB_CLIENT_ID: bindings.secret(),
+      GITHUB_CLIENT_SECRET: bindings.secret(),
+      DB: bindings.d1({ id: "2874ed92-3f48-4dd3-81a0-3d5174a37fa2", name: "relais" }),
+      INGEST_LIMIT: bindings.rateLimit({ namespace: "1002", simple: { limit: 300, period: 10 } }),
       CREATE_LIMIT: bindings.rateLimit({ namespace: "1001", simple: { limit: 10, period: 60 } }),
     },
     exports: {
       Workspace: exports.durableObject({ storage: "sqlite" }),
       Destination: exports.durableObject({ storage: "sqlite" }),
+      Project: exports.durableObject({ storage: "sqlite" }),
       Budget: exports.durableObject({ storage: "sqlite" }),
     },
   },
-});
+}));

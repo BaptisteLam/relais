@@ -1,13 +1,16 @@
 import { exports } from "cloudflare:workers";
+import { handleAuth } from "./auth.ts";
+import { handleIngest, handlePlatform } from "./platform.ts";
 import { CAUSES, type FaultCause } from "../src/core/types.ts";
 
 export { Budget } from "./budget.ts";
 export { Destination } from "./destination.ts";
+export { Project } from "./project.ts";
 export { Workspace } from "./workspace.ts";
 
 declare global {
   interface Env {
-    /** Optional secret. Set with `wrangler secret put ANTHROPIC_API_KEY`. */
+    /** Optional secret. Set with `cf deploy --secrets-file`. */
     ANTHROPIC_API_KEY?: string;
   }
 }
@@ -17,12 +20,15 @@ const fail = (status: number, error: string) => Response.json({ error }, { statu
 
 async function handle(request: Request, env: Env): Promise<Response> {
   const url = new URL(request.url);
-  const [, , resource, id, action] = url.pathname.split("/");
-  if (resource !== "workspaces") return fail(404, "Not found.");
+  const path = url.pathname.split("/").slice(2);
+  const [resource, id, action] = path;
+  if (resource === "v1" && id === "events" && path.length === 2) return handleIngest(request, env);
 
-  // Browsers send Origin on every POST; another site must not drive a visitor's workspace.
+  // Browsers send Origin on every request that changes something; another site must not act for a visitor.
   const origin = request.headers.get("origin");
-  if (request.method === "POST" && origin && new URL(origin).host !== url.host) return fail(403, "Wrong origin.");
+  if (request.method !== "GET" && origin && (!URL.canParse(origin) || new URL(origin).host !== url.host)) return fail(403, "Wrong origin.");
+  if (resource === "auth" && request.method === "GET") return handleAuth(request, env, url, id);
+  if (resource !== "workspaces") return handlePlatform(request, env, url, path);
 
   if (!id) {
     if (request.method !== "POST") return fail(405, "Use POST.");
@@ -73,7 +79,7 @@ export default {
       return await handle(request, env);
     } catch (error) {
       console.error("request failed", error instanceof Error ? error.message : error);
-      return fail(503, "The relay is restarting. Your messages are stored; try again in a second.");
+      return fail(503, "The server is restarting. Everything already accepted is stored; try again in a second.");
     }
   },
 } satisfies ExportedHandler<Env>;

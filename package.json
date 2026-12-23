@@ -15,7 +15,8 @@
     "typecheck": "npm run types && tsc --noEmit",
     "eval": "node evals/run.ts",
     "types": "cf workers types",
-    "smoke": "node evals/smoke.ts"
+    "smoke": "node evals/smoke.ts",
+    "smoke:platform": "node evals/platform.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.25.0",
