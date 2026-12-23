@@ -4,16 +4,20 @@
 
 A webhook is the automatic message one site sends another when something happens, such as a payment. If the receiving site is down at that moment, the message can vanish. Relais sits in between, stores the message first, and keeps trying.
 
+**[Open the live demo](https://relais.baptiste-trinitystudio.workers.dev)**. No account needed.
+
 ## Try it
+
+Use the [console](https://relais.baptiste-trinitystudio.workers.dev/console), or run it yourself:
 
 ```bash
 npm install
 npm run dev
 ```
 
-Open the console, send 100 messages, choose one of nine failures, and ask for the cause. You can also kill the relay in the middle of a delivery.
+In the console, send 100 messages, choose one of nine failures, and ask for the cause. You can also kill the relay in the middle of a delivery.
 
-The diagnosis uses Claude when a key is present. Without one, a rule engine answers and the interface says so.
+The diagnosis uses Claude when a key is present. Without one, a rule engine answers and the interface says so. The live demo has no key yet.
 
 ```bash
 cp .dev.vars.example .dev.vars   # then add your ANTHROPIC_API_KEY
@@ -72,7 +76,7 @@ sender -> [ store ] -> [ sign and send ] -> destination
 ```bash
 npm test              # relay, crashes, faults and fixes, evaluation cases
 npm run build         # type check and production build
-npm run smoke         # every fault end to end, against a running dev server
+npm run smoke         # every fault end to end, against a running dev server or a URL
 ```
 
 ## Built with
