@@ -1,4 +1,10 @@
+import type { MessageState } from "@/core/relay.ts";
 import type { WorkspaceState } from "@/lib/api-types.ts";
+
+export interface BoardState {
+  counts: Record<MessageState, number> & { accepted: number };
+  messages: { id: string; type: string; state: MessageState; attempts: number }[];
+}
 
 const EMPTY = 200;
 
@@ -9,7 +15,7 @@ const LEGEND = [
   ["attention", "Set aside"],
 ] as const;
 
-function glow(state: WorkspaceState | null): string {
+function glow(state: BoardState | null): string {
   if (!state || state.counts.accepted === 0) return "#8a9494";
   if (state.counts.attention > 0) return "var(--color-bad)";
   if (state.messages.some((m) => m.state === "pending" && m.attempts > 0)) return "var(--color-wait)";
@@ -17,7 +23,7 @@ function glow(state: WorkspaceState | null): string {
 }
 
 /** One cell per message, in the order they were accepted. */
-export function Board({ state }: { state: WorkspaceState | null }) {
+export function Board({ state }: { state: BoardState | null }) {
   const messages = state?.messages ?? [];
   const c = state?.counts;
   const label = c && c.accepted > 0

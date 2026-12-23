@@ -11,8 +11,10 @@ const buttonVariants = cva(
       variant: {
         default: "bg-ink text-black hover:bg-white",
         outline: "border border-line-strong bg-ground text-ink hover:bg-raised",
+        ghost: "text-soft hover:bg-raised hover:text-ink",
+        danger: "border border-bad/50 bg-ground text-bad hover:bg-bad/10",
       },
-      size: { default: "h-10 px-5 text-sm", lg: "h-12 px-7 text-base" },
+      size: { sm: "h-9 px-4 text-sm", default: "h-10 px-5 text-sm", lg: "h-12 px-7 text-base" },
     },
     defaultVariants: { variant: "default", size: "default" },
   },

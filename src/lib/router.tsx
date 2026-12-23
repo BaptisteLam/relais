@@ -7,7 +7,13 @@ const subscribe = (notify: () => void) => {
 
 export const usePath = () => useSyncExternalStore(subscribe, () => window.location.pathname);
 
-/** Three static pages don't need a routing library. */
+export function navigate(href: string) {
+  history.pushState(null, "", href);
+  window.dispatchEvent(new PopStateEvent("popstate"));
+  window.scrollTo(0, 0);
+}
+
+/** A handful of flat routes don't need a routing library. */
 export function Link({ href, onClick, ...props }: ComponentProps<"a"> & { href: string }) {
   return (
     <a
@@ -16,9 +22,7 @@ export function Link({ href, onClick, ...props }: ComponentProps<"a"> & { href: 
         onClick?.(event);
         if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey) return;
         event.preventDefault();
-        history.pushState(null, "", href);
-        window.dispatchEvent(new PopStateEvent("popstate"));
-        window.scrollTo(0, 0);
+        navigate(href);
       }}
       {...props}
     />

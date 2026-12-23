@@ -1,2 +1,4 @@
-# Optional. Without a key, the console uses the rule engine and says so.
-ANTHROPIC_API_KEY=
+# Copy to .dev.vars. That file is ignored by git.
+# Sign-in: create an OAuth app at https://github.com/settings/developers
+GITHUB_CLIENT_ID=
+GITHUB_CLIENT_SECRET=

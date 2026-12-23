@@ -14,7 +14,7 @@ export function Console({ state, busy, error, act, reset }: ReturnType<typeof us
   return (
     <div className="shell py-10">
       <div className="flex flex-wrap items-center gap-3">
-        <h1 className="mr-auto text-4xl">Console</h1>
+        <h1 className="mr-auto text-4xl">Demo</h1>
         <Button disabled={locked} onClick={() => act("messages")}>Send 100 messages</Button>
         <Button variant="outline" disabled={locked || !state?.counts.accepted} onClick={() => act("crash")}>Kill the relay mid-delivery</Button>
       </div>

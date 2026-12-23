@@ -45,9 +45,9 @@
 - `createKey(db, projectId, name, now): Promise<{ key: KeyRow; secret: string }>`, `listKeys`, `revokeKey`, `projectForKey(db, secret): Promise<{ projectId; user } | null>`
 - `takeUsage(db, user, now): Promise<boolean>`, `refundUsage(db, userId, now)`, `usage(db, userId, now): Promise<number>`
 
-- [ ] Write `tests/db.test.ts`, on `tests/d1.ts`, a small D1 stand-in over `node:sqlite` that runs the real migrations: expired session returns null; stored session and key never contain the token; third free project returns null; `ownedProject` with another user returns null; a revoked key returns null; `takeUsage` returns true 10,000 times then false, true again next month; deleting a user removes sessions, projects, keys and usage.
-- [ ] `npx vitest run tests/db.test.ts` fails, implement, passes.
-- [ ] Create the D1 database `relais` in the EU jurisdiction, bind it as `DB`, apply migrations locally. Commit.
+- [x] Write `tests/db.test.ts`, on `tests/d1.ts`, a small D1 stand-in over `node:sqlite` that runs the real migrations: expired session returns null; stored session and key never contain the token; third free project returns null; `ownedProject` with another user returns null; a revoked key returns null; `takeUsage` returns true 10,000 times then false, true again next month; deleting a user removes sessions, projects, keys and usage.
+- [x] `npx vitest run tests/db.test.ts` fails, implement, passes.
+- [x] Create the D1 database `relais` in the EU jurisdiction, bind it as `DB`, apply migrations locally. Commit.
 
 ### Task 2: Outbox
 
@@ -61,8 +61,8 @@
 - `counts()`, `events({ state?, before?, limit })`, `event(id)`, `replay(id, now): boolean`, `replayAll(now): number`
 - `RETRY_DELAYS_MS = [5 s, 30 s, 2 min, 10 min, 30 min, 1 h, 2 h, 4 h, 8 h, 8 h]`, then set aside. Lease 30 s, batch 25.
 
-- [ ] Write tests: healthy delivery; repeated key returns the first id with `duplicate: true`; crash between send and record redelivers; unverified endpoint sends nothing and `nextWake` ignores held events; changing the URL holds waiting events; 11 failures set the event aside, between 20 h and 26 h after acceptance, and `replay` sends it; rotation returns two secrets, one after 24 h; `sweep` removes finished events and keeps ones still retrying.
-- [ ] Fails, implement, passes. Commit.
+- [x] Write tests: healthy delivery; repeated key returns the first id with `duplicate: true`; crash between send and record redelivers; unverified endpoint sends nothing and `nextWake` ignores held events; changing the URL holds waiting events; 11 failures set the event aside, between 20 h and 26 h after acceptance, and `replay` sends it; rotation returns two secrets, one after 24 h; `sweep` removes finished events and keeps ones still retrying.
+- [x] Fails, implement, passes. Commit.
 
 ### Task 3: Safe delivery
 
@@ -74,8 +74,8 @@
 - `deliver(url, id, body, secrets): Promise<AttemptResult>`
 - `Project` methods: `setup(retentionDays)`, `accept(event)`, `overview()`, `setEndpoint(url)`, `verify(): Promise<{ ok: boolean; reason: string }>`, `rotate()`, `secret()`, `events(query)`, `event(id)`, `replay(id)`, `replayAll()`, `destroy()`
 
-- [ ] Write tests: refuse `http://`, port 8443, `user:pw@`, `127.0.0.1`, `[::1]`, `2130706433`, `localhost`, `x.local`, `x.internal`, single-label names, own host; accept `https://api.example.com/hook?x=1`; allow `http://localhost:4000` only when `local`. Signature equals an independently computed HMAC and carries one `v1,` entry per secret.
-- [ ] Fails, implement, passes. Commit.
+- [x] Write tests: refuse `http://`, port 8443, `user:pw@`, `127.0.0.1`, `[::1]`, `2130706433`, `localhost`, `x.local`, `x.internal`, single-label names, own host; accept `https://api.example.com/hook?x=1`; allow `http://localhost:4000` only when `local`. Signature equals an independently computed HMAC and carries one `v1,` entry per secret.
+- [x] Fails, implement, passes. Commit.
 
 ### Task 4: Sign-in and API
 
@@ -86,14 +86,14 @@
 - `/api/v1/events` accepts the API key only, never the session. 300 events per 10 s per project.
 - `/api/me`, `/api/projects`, and per project: endpoint, verify, test event, secret, keys, events, replay, delete.
 
-- [ ] Implement, `npm run typecheck` passes. Commit.
+- [x] Implement, `npm run typecheck` passes. Commit.
 
 ### Task 5: End-to-end script
 
 **Files:** Create `evals/platform.ts`, script `smoke:platform`.
 
-- [ ] Start a local receiver, sign in as two test users, and check: unverified endpoint holds events; wrong challenge refused; verified endpoint receives them with a valid signature; repeated key delivers once; 500 then 200 is retried; 302 is not followed; bodies over 256 KB get 413, invalid JSON 400, bad key 401; the second user gets 404 on every route of the first; deleting the project stops its key; deleting the account ends its session.
-- [ ] Passes against `npm run dev`. Existing `npm test` and `npm run smoke` still pass. Commit.
+- [x] Start a local receiver, sign in as two test users, and check: unverified endpoint holds events; wrong challenge refused; verified endpoint receives them with a valid signature; repeated key delivers once; 500 then 200 is retried; 302 is not followed; bodies over 256 KB get 413, invalid JSON 400, bad key 401; the second user gets 404 on every route of the first; deleting the project stops its key; deleting the account ends its session.
+- [x] Passes against `npm run dev`. Existing `npm test` and `npm run smoke` still pass. Commit.
 
 ### Task 6: Screens
 
@@ -104,4 +104,4 @@
 - Destructive actions ask for the project name, or the login for an account.
 - Every page has loading, empty and error states, works at 375 px and with a keyboard.
 
-- [ ] Implement, build passes, check each page in the browser on desktop and at 375 px, no console errors. Commit.
+- [x] Implement, build passes, check each page in the browser on desktop and at 375 px, no console errors. Commit.

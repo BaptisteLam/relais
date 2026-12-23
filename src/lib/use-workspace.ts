@@ -23,7 +23,7 @@ async function api<T>(path: string, init?: RequestInit): Promise<T> {
 export type Action = "messages" | "fault" | "restore" | "crash" | "diagnosis" | "fix";
 
 /** The visitor's workspace. It is created on their first action, not on page load. */
-export function useWorkspace() {
+export function useWorkspace(active: boolean) {
   const [id, setId] = useState(() => localStorage.getItem(KEY));
   const [state, setState] = useState<WorkspaceState | null>(null);
   const [busy, setBusy] = useState<Action | null>(null);
@@ -38,7 +38,7 @@ export function useWorkspace() {
   }, []);
 
   useEffect(() => {
-    if (!id) return;
+    if (!id || !active) return;
     let stopped = false;
     let timer: ReturnType<typeof setTimeout>;
     const poll = async () => {
@@ -56,7 +56,7 @@ export function useWorkspace() {
     };
     void poll();
     return () => { stopped = true; clearTimeout(timer); };
-  }, [id, reset]);
+  }, [id, active, reset]);
 
   const act = useCallback(async (action: Action, cause?: FaultCause) => {
     setBusy(action);
