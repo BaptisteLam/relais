@@ -1,12 +1,13 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { buildCases } from "../src/core/cases.ts";
-import { renderEvidence } from "../src/core/claude.ts";
-import { buildEvidence, incidentStart, selectAttempts, type LoggedAttempt } from "../src/core/evidence.ts";
+import { diagnoseWithClaude, renderEvidence } from "../src/core/claude.ts";
+import { buildEvidence, incidentStart, selectAttempts, type Evidence, type LoggedAttempt } from "../src/core/evidence.ts";
 import { Outbox, type Deliver } from "../src/core/outbox.ts";
 import { Proposals } from "../src/core/proposals.ts";
 import { ActionSchema, activeActions, NO_CONTROLS, remedyFor, withAction, withoutAction, type Action } from "../src/core/remedies.ts";
 import { diagnoseWithRules } from "../src/core/rules.ts";
+import { diagnoseWithOpenModel, UnusableAnswer } from "../src/core/workers-ai.ts";
 import { runEngine } from "../worker/engine.ts";
 import { memorySql } from "./sqlite.ts";
 
@@ -176,7 +177,6 @@ describe("suggestions", () => {
 });
 
 describe("engine", () => {
-  const allow = async () => null;
   /** A real SDK client whose network is replaced, so requests and answers go through the SDK's own code. */
   function fakeClaude(output: unknown, extra: Record<string, unknown> = {}, status = 200) {
     const requests: any[] = [];
@@ -189,34 +189,70 @@ describe("engine", () => {
     };
     return { client: new Anthropic({ apiKey: "test", maxRetries: 0, fetch: fetch as typeof globalThis.fetch }), requests };
   }
+  const ask = (client: Anthropic) => async (evidence: Evidence) => (await diagnoseWithClaude(client, evidence, "claude-opus-5-6")).diagnosis;
   beforeEach(() => { vi.spyOn(console, "error").mockImplementation(() => {}); });
 
   it("returns the model's answer and sends only the log", async () => {
     const { evidence, note } = (await buildCases("dev"))[0]!;
-    const { client, requests } = fakeClaude({ cause: "outage", summary: "Down.", evidence: [{ attempt: evidence.attempts[0]!.ref, why: "500" }] });
-    const run = await runEngine(evidence, client, "claude-opus-5-6", allow);
+    const { client, requests } = fakeClaude({ rival: "handler_bug", ruledOutBy: "a1", cause: "outage", summary: "Down.", evidence: [{ attempt: evidence.attempts[0]!.ref, why: "500" }] });
+    const run = await runEngine(evidence, async () => ask(client));
     expect(run).toMatchObject({ notice: null, diagnosis: { cause: "outage", engine: "claude", model: "claude-opus-5-6" } });
     expect(requests[0]).toMatchObject({ model: "claude-opus-5-6", output_config: { effort: "medium" } });
     expect(JSON.stringify(requests[0])).not.toContain(note);
   });
 
   it.each([
-    ["an invented attempt", { cause: "outage", summary: "x", evidence: [{ attempt: "a9999", why: "x" }] }, {}, 200, /failed validation/],
-    ["a refusal", { cause: "outage", summary: "x", evidence: [] }, { stop_reason: "refusal" }, 200, /failed validation/],
+    ["an invented attempt", { rival: "handler_bug", ruledOutBy: "a1", cause: "outage", summary: "x", evidence: [{ attempt: "a9999", why: "x" }] }, {}, 200, /failed validation/],
+    ["a refusal", { rival: "handler_bug", ruledOutBy: "a1", cause: "outage", summary: "x", evidence: [] }, { stop_reason: "refusal" }, 200, /failed validation/],
     ["text that isn't the format", "not json", {}, 200, /rule engine answered/],
     ["an API error", {}, {}, 500, /could not be reached/],
   ])("falls back to the rules after %s", async (_name, output, extra, status, notice) => {
     const { evidence } = (await buildCases("dev"))[0]!;
-    const run = await runEngine(evidence, fakeClaude(output, extra, status).client, "claude-opus-5-6", allow);
+    const run = await runEngine(evidence, async () => ask(fakeClaude(output, extra, status).client));
     expect(run.diagnosis.engine).toBe("rules");
     expect(run.notice).toMatch(notice);
   });
 
   it("doesn't call the model without permission", async () => {
     const { evidence } = (await buildCases("dev"))[0]!;
-    const { client, requests } = fakeClaude({});
-    expect((await runEngine(evidence, client, "claude-opus-5-6", async () => "Quota used.")).notice).toBe("Quota used.");
-    expect((await runEngine(evidence, null, "claude-opus-5-6", allow)).notice).toMatch(/No model key/);
-    expect(requests).toHaveLength(0);
+    const run = await runEngine(evidence, async () => "Quota used.");
+    expect(run).toMatchObject({ notice: "Quota used.", diagnosis: { engine: "rules" } });
+  });
+});
+
+describe("open model", () => {
+  const good = { rival: "outage", ruledOutBy: "a1", cause: "handler_bug", summary: "One type fails.", evidence: [{ attempt: "a1", why: "passes" }] };
+  const reply = (content: unknown, finish_reason = "stop") => async () =>
+    ({ choices: [{ finish_reason, message: { content: typeof content === "string" ? content : JSON.stringify(content) } }], usage: { neurons: 90 } });
+
+  it("returns the answer and its cost, without the working notes", async () => {
+    const { evidence } = (await buildCases("dev"))[0]!;
+    const run = await diagnoseWithOpenModel(reply(good), evidence, "@cf/x/y");
+    expect(run).toEqual({ neurons: 90, diagnosis: { cause: "handler_bug", summary: "One type fails.", evidence: good.evidence, engine: "workers-ai", model: "@cf/x/y" } });
+  });
+
+  it.each([
+    ["a range of attempts", { ...good, evidence: [{ attempt: "a1-a7", why: "x" }] }, "stop"],
+    ["no evidence", { ...good, evidence: [] }, "stop"],
+    ["an unknown cause", { ...good, cause: "aliens" }, "stop"],
+    ["broken JSON", "{", "stop"],
+    ["an answer cut short", good, "length"],
+  ])("rejects %s, and still counts its cost", async (_name, content, finish) => {
+    const { evidence } = (await buildCases("dev"))[0]!;
+    const error = await diagnoseWithOpenModel(reply(content, finish), evidence, "@cf/x/y").catch((e) => e);
+    expect(error).toBeInstanceOf(UnusableAnswer);
+    expect(error.neurons).toBe(90);
+  });
+
+  it("counts failures by type in the text, without naming a cause", async () => {
+    const { evidence } = (await buildCases("dev")).find((c) => c.expected === "handler_bug")!;
+    const text = renderEvidence(evidence);
+    expect(text).toMatch(/by event type \(4 sent\).*payment\.succeeded 12 failed, 0 passed/);
+    expect(text).not.toContain("handler_bug");
+  });
+
+  it("dates a clock drift from when it began", async () => {
+    const { evidence } = (await buildCases("dev")).find((c) => c.expected === "clock_skew")!;
+    for (const a of evidence.attempts) expect(Math.abs(a.clockGapS!) > evidence.signatureToleranceS).toBe(a.status !== 200);
   });
 });

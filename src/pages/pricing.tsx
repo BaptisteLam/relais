@@ -2,7 +2,7 @@ import { Button } from "@/components/ui/button.tsx";
 import { PlanCells } from "@/components/plan-cells.tsx";
 import { TEST_NOTICE } from "@/components/plan-facts.ts";
 import { PLAN_IDS, PLANS, type Plan, type PlanId } from "@/core/plans.ts";
-import { claude } from "@/lib/reports.ts";
+import { model } from "@/lib/reports.ts";
 import { Link } from "@/lib/router.tsx";
 
 const PITCH: Record<PlanId, string> = {
@@ -20,7 +20,7 @@ const ROWS: [string, (p: Plan) => string][] = [
   ["Diagnosis by simple rules", () => "Included"],
   ["MCP server for your AI agent", () => "Included"],
   // Sold as available only once its accuracy is published.
-  [claude ? "AI diagnoses a month" : "AI diagnoses a month (once its accuracy is measured)", (p) => String(p.diagnoses)],
+  [model ? "AI diagnoses a month" : "AI diagnoses a month (once its accuracy is measured)", (p) => String(p.diagnoses)],
 ];
 const QUESTIONS = [
   ["What counts as an event?", "Each event your app sends counts once. Retries, replays and repeated idempotency keys are free."],

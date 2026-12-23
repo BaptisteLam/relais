@@ -1,5 +1,4 @@
-import type Anthropic from "@anthropic-ai/sdk";
-import { diagnoseWithClaude, DiagnosisError } from "../src/core/claude.ts";
+import { DiagnosisError } from "../src/core/claude.ts";
 import type { Evidence } from "../src/core/evidence.ts";
 import { diagnoseWithRules } from "../src/core/rules.ts";
 import type { Diagnosis } from "../src/core/types.ts";
@@ -9,17 +8,18 @@ export interface EngineRun {
   /** Why the rules answered instead of the model. */
   notice: string | null;
 }
+export const NO_MODEL = "No AI model is switched on here, so the rule engine answered.";
+export const DAILY_USED = "Today's AI allowance is used up, so the rule engine answered.";
 
-/** Asks the model when `allow` says so, and falls back to the rules with the reason written down. */
+/** Asks the model, or falls back to the rules with the reason written down. `ask` returns that reason when no call is allowed. */
 export async function runEngine(
-  evidence: Evidence, client: Anthropic | null, model: string, allow: () => Promise<string | null>,
+  evidence: Evidence, ask: () => Promise<string | ((evidence: Evidence) => Promise<Diagnosis>)>,
 ): Promise<EngineRun> {
   const fallback = (notice: string) => ({ diagnosis: diagnoseWithRules(evidence), notice });
-  if (!client) return fallback("No model key is configured here, so the rule engine answered.");
-  const refusal = await allow();
-  if (refusal) return fallback(refusal);
+  const model = await ask();
+  if (typeof model === "string") return fallback(model);
   try {
-    return { diagnosis: (await diagnoseWithClaude(client, evidence, model)).diagnosis, notice: null };
+    return { diagnosis: await model(evidence), notice: null };
   } catch (error) {
     console.error("diagnosis failed", error instanceof Error ? error.message : error);
     return fallback(

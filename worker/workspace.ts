@@ -5,8 +5,8 @@ import { applyFault, applyFix } from "../src/core/faults.ts";
 import { Relay, type Send } from "../src/core/relay.ts";
 import { EVENT_TYPES, type AttemptResult, type EventType, type FaultCause } from "../src/core/types.ts";
 import type { WorkspaceState } from "../src/lib/api-types.ts";
-import { claudeClient, DAILY_USED } from "./diagnose.ts";
-import { runEngine } from "./engine.ts";
+import { DAILY_USED, NO_MODEL, runEngine } from "./engine.ts";
+import { modelFor } from "./model.ts";
 import { durableSql } from "./sql.ts";
 
 const LIFETIME_MS = 24 * 60 * 60 * 1000;
@@ -149,9 +149,11 @@ export class Workspace extends DurableObject<Env> {
     if (used >= MAX_DIAGNOSES) return false;
     this.relay.set("diagnoses", used + 1);
     const since = this.relay.get<number>("faultSince") ?? 0;
-    const evidence = buildEvidence(selectAttempts(this.relay.attempts(3000), since), this.relay.config);
-    const { diagnosis, notice } = await runEngine(evidence, claudeClient(this.env), this.env.DIAGNOSIS_MODEL, async () =>
-      (await exports.Budget.getByName("global").take(Number(this.env.DAILY_DIAGNOSES))) ? null : DAILY_USED);
+    const evidence = buildEvidence(selectAttempts(this.relay.attempts(3000), since), { ...this.relay.config, clockOffSince: since });
+    const { diagnosis, notice } = await runEngine(evidence, async () => {
+      const model = modelFor(this.env);
+      return model ? (await model.reserve("demo")) ?? DAILY_USED : NO_MODEL;
+    });
     this.relay.set("diagnosis", { ...diagnosis, fixed: false, notice, failingTypes: failingTypes(evidence) as EventType[] } satisfies StoredDiagnosis);
     return true;
   }

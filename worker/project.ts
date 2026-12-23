@@ -1,5 +1,6 @@
 import { DurableObject } from "cloudflare:workers";
 import { buildEvidence, incidentStart, selectAttempts, type Evidence } from "../src/core/evidence.ts";
+import { modelName } from "../src/core/types.ts";
 import { Outbox } from "../src/core/outbox.ts";
 import { Proposals, type Proposal } from "../src/core/proposals.ts";
 import { activeActions, remedyFor, sameAction, type Action } from "../src/core/remedies.ts";
@@ -108,7 +109,7 @@ export class Project extends DurableObject<Env> {
       this.outbox.set("diagnosing", 0);
       this.proposals.withdrawDiagnosis();
       if (action && !this.active(action)) {
-        this.proposals.create({ action, reason: diagnosis.summary, source: "diagnosis", author: diagnosis.engine === "claude" ? "Claude" : "Rule engine" }, now);
+        this.proposals.create({ action, reason: diagnosis.summary, source: "diagnosis", author: diagnosis.engine === "rules" ? "Rule engine" : modelName(diagnosis.model) }, now);
       }
     });
     return saved;

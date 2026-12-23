@@ -5,4 +5,6 @@ const reports = Object.values(files);
 
 /** Held-out results only. Tuning scores are never shown as results. */
 export const rules = reports.find((r) => r.engine === "rules")!;
-export const claude = reports.find((r) => r.engine === "claude") ?? null;
+/** Measured models, best first. */
+export const models = reports.filter((r) => r.engine !== "rules").sort((a, b) => b.score.correct - a.score.correct);
+export const model = models[0] ?? null;

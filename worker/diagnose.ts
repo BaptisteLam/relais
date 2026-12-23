@@ -1,14 +1,9 @@
 import { exports } from "cloudflare:workers";
-import Anthropic from "@anthropic-ai/sdk";
 import { PLANS } from "../src/core/plans.ts";
 import type { ProjectDiagnosis } from "../src/lib/platform-types.ts";
 import * as db from "./db.ts";
-import { runEngine, type EngineRun } from "./engine.ts";
-
-export const DAILY_USED = "Today's model budget is used up, so the rule engine answered.";
-
-export const claudeClient = (env: Env) =>
-  env.ANTHROPIC_API_KEY ? new Anthropic({ apiKey: env.ANTHROPIC_API_KEY, timeout: 45_000, maxRetries: 1 }) : null;
+import { DAILY_USED, NO_MODEL, runEngine, type EngineRun } from "./engine.ts";
+import { modelFor } from "./model.ts";
 
 /** Diagnoses a real project. Only an answer from the model counts against its owner's month. */
 export async function diagnoseProject(
@@ -21,10 +16,12 @@ export async function diagnoseProject(
   let counted = false;
   let run: EngineRun | null = null;
   try {
-    run = await runEngine(started.evidence, claudeClient(env), env.DIAGNOSIS_MODEL, async () => {
+    run = await runEngine(started.evidence, async () => {
+      const model = modelFor(env);
+      if (!model) return NO_MODEL;
       counted = await db.takeDiagnosis(env.DB, project.ownerId, project.ownerPlan, now);
       if (!counted) return `This month's ${PLANS[project.ownerPlan].diagnoses} AI diagnoses are used up, so the rule engine answered.`;
-      return (await exports.Budget.getByName("projects").take(Number(env.PROJECT_DAILY_DIAGNOSES))) ? null : DAILY_USED;
+      return (await model.reserve("projects")) ?? DAILY_USED;
     });
   } finally {
     if (counted && run?.notice !== null) await db.refundDiagnosis(env.DB, project.ownerId, now);

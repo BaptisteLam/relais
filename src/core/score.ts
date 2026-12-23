@@ -35,7 +35,7 @@ export function score(results: CaseResult[]): Score {
 }
 
 export interface Report {
-  engine: "claude" | "rules";
+  engine: "claude" | "workers-ai" | "rules";
   split: "dev" | "test";
   model: string;
   promptVersion: string | null;
@@ -43,5 +43,7 @@ export interface Report {
   score: Score;
   medianMs: number | null;
   costPerDiagnosisUsd: number | null;
+  /** Workers AI only: units of the free daily allowance. */
+  neuronsPerDiagnosis?: number;
   results: CaseResult[];
 }

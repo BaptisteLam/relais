@@ -1,7 +1,8 @@
 import { ArrowRight } from "lucide-react";
 import { Board, Counters } from "@/components/board.tsx";
 import { Button } from "@/components/ui/button.tsx";
-import { claude, rules } from "@/lib/reports.ts";
+import { modelName } from "@/core/types.ts";
+import { model, rules } from "@/lib/reports.ts";
 import { Link } from "@/lib/router.tsx";
 import type { useWorkspace } from "@/lib/use-workspace.ts";
 
@@ -71,11 +72,11 @@ export function Home({ state, busy, error, act }: ReturnType<typeof useWorkspace
           </div>
           <div className="border border-line bg-panel p-6 sm:p-8">
             <p className="text-6xl tracking-tighter tabular-nums">
-              {(claude ?? rules).score.correct}<span className="text-faint">/{(claude ?? rules).score.total}</span>
+              {(model ?? rules).score.correct}<span className="text-faint">/{(model ?? rules).score.total}</span>
             </p>
             <p className="mt-4 max-w-md text-soft">
-              {claude
-                ? `causes named correctly by ${claude.model} on failures it was never tuned on. Simple rules get ${rules.score.correct}.`
+              {model
+                ? `causes named correctly by ${modelName(model.model)} on failures it was never tuned on. Simple rules get ${rules.score.correct}.`
                 : "causes named correctly by simple rules, without any AI. That is the score a model has to beat, and it hasn't been measured yet."}
             </p>
             <Link href="/reliability" className="mt-6 inline-block py-1 underline decoration-line-strong underline-offset-4 hover:decoration-ink">

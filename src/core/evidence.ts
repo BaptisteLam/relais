@@ -28,7 +28,13 @@ export const MAX_EVIDENCE = 40;
 
 /** One line of a delivery log, from the demo or from a real project. */
 export type LoggedAttempt = Omit<Attempt, "type" | "messageId"> & { type: string };
-type Reader = { timeoutMs: number; clockOffsetMs: number; heldTypes: string[] };
+interface Reader {
+  timeoutMs: number;
+  heldTypes: string[];
+  clockOffsetMs: number;
+  /** When the relay's clock went off. Earlier attempts were signed with the right time. */
+  clockOffSince?: number;
+}
 
 const QUIET_MS = 60 * 60 * 1000;
 
@@ -75,7 +81,7 @@ export function buildEvidence(attempts: LoggedAttempt[], config: Reader): Eviden
       kb: Math.round(a.bytes / 1024),
       status: a.status,
       durationMs: a.durationMs,
-      clockGapS: a.serverTime === null ? null : Math.round((a.serverTime - (a.sentAt + config.clockOffsetMs)) / 1000),
+      clockGapS: a.serverTime === null ? null : Math.round((a.serverTime - (a.sentAt + (a.sentAt >= (config.clockOffSince ?? 0) ? config.clockOffsetMs : 0))) / 1000),
       body: a.body,
     })),
   };

@@ -1,10 +1,11 @@
 import { useState } from "react";
 import { CAUSE_INFO } from "@/core/faults.ts";
 import type { Report } from "@/core/score.ts";
-import { claude, rules } from "@/lib/reports.ts";
+import { modelName } from "@/core/types.ts";
+import { model, models, rules } from "@/lib/reports.ts";
 
 export function Reliability() {
-  const shown = claude ?? rules;
+  const shown = model ?? rules;
   return (
     <div className="shell py-16 sm:py-24">
       <h1 className="max-w-4xl text-[clamp(2.5rem,6vw,4.5rem)]">
@@ -16,12 +17,13 @@ export function Reliability() {
       </p>
 
       <section className="mt-16 border-t border-line" aria-label="Scores">
-        <Row name={claude?.model ?? "Claude"} detail="Reads the whole log, including the error text" report={claude} />
+        {models.length === 0 && <Row name="AI model" detail="Reads the whole log, including the error text" report={null} />}
+        {models.map((r) => <Row key={r.model} name={modelName(r.model)} detail="AI model. Reads the whole log, including the error text" report={r} />)}
         <Row name="Simple rules" detail="Status codes, sizes and clocks. No AI" report={rules} />
       </section>
-      {!claude && (
+      {!model && (
         <p className="mt-6 max-w-2xl text-soft">
-          The model hasn't been measured yet: that needs an API key. Until then there is no evidence here that it beats the rules.
+          No model has been measured yet. Until then there is no evidence here that one beats the rules.
         </p>
       )}
 
@@ -33,6 +35,7 @@ export function Reliability() {
           <li><strong className="font-medium text-ink">The failures are simulated.</strong> Real incidents are messier, and often have more than one cause.</li>
           <li><strong className="font-medium text-ink">Forty cases is a small sample.</strong> A gap of one or two cases between engines means little.</li>
           <li><strong className="font-medium text-ink">Some logs mislead on purpose.</strong> A few destinations use the wrong status code, and some error texts try to give the model orders.</li>
+          <li><strong className="font-medium text-ink">One author.</strong> The same person wrote the failures, the rules and the model's instructions, which can favour both engines.</li>
           <li><strong className="font-medium text-ink">Four cases have no answer.</strong> There, the only correct reply is “undetermined”.</li>
         </ul>
       </section>
@@ -56,7 +59,7 @@ function Row({ name, detail, report }: { name: string; detail: string; report: R
             <>
               {s.falseClaims} wrong cause{s.falseClaims === 1 ? "" : "s"} stated as fact, {s.missed + s.noAnswer} without an answer.{" "}
               Said “undetermined” in {s.abstentionsCorrect} of the {s.abstentionsExpected} cases that call for it.
-              {report.costPerDiagnosisUsd !== null && ` $${report.costPerDiagnosisUsd.toFixed(4)} and ${((report.medianMs ?? 0) / 1000).toFixed(1)} s per diagnosis.`}
+              {report.medianMs !== null && ` ${(report.medianMs / 1000).toFixed(1)} s per diagnosis${report.costPerDiagnosisUsd === null ? "" : `, $${report.costPerDiagnosisUsd.toFixed(4)}`}.`}
               {" "}Measured {report.date}.
             </>
           ) : "Not measured yet."}
@@ -76,7 +79,7 @@ function Cases({ report }: { report: Report }) {
   return (
     <section className="mt-24">
       <div className="flex flex-wrap items-end justify-between gap-4">
-        <h2 className="text-3xl">{report.engine === "claude" ? "The model's cases" : "The rules' cases"}</h2>
+        <h2 className="text-3xl">{report.engine === "rules" ? "The rules' cases" : "The model's cases"}</h2>
         <div className="flex gap-5 text-sm" role="group" aria-label="Filter cases">
           {([[false, `Mistakes (${wrong.length})`], [true, `All (${report.results.length})`]] as const).map(([value, text]) => (
             <button key={text} aria-pressed={all === value} onClick={() => setAll(value)}

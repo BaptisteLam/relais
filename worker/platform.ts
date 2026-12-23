@@ -8,6 +8,7 @@ import { clearSession, currentUser, isLocal, sessionToken } from "./auth.ts";
 import { billingReady, handleBilling, stopBilling } from "./billing.ts";
 import * as db from "./db.ts";
 import { diagnoseProject } from "./diagnose.ts";
+import { modelFor } from "./model.ts";
 import { fail, notFound, readBody, readCapped } from "./http.ts";
 import { handleInvite, handleTeam } from "./team.ts";
 
@@ -76,7 +77,7 @@ async function handleMe(request: Request, env: Env, user: db.User): Promise<Resp
     return Response.json({
       login, name, email, avatar, createdAt, planId: plan, plan: PLANS[plan], planStatus, planEndsAt, used,
       billing: { ready: billingReady(env), customer: user.customerId !== null },
-      ai: { ready: !!env.ANTHROPIC_API_KEY, used: diagnoses },
+      ai: { ready: modelFor(env) !== null, used: diagnoses },
     } satisfies Me);
   }
   if (request.method !== "DELETE") return fail(405, "Use GET or DELETE.");

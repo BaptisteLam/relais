@@ -1,5 +1,5 @@
 // End-to-end check of diagnosis, suggestions and the MCP server with the official client.
-// Needs `npm run dev -- --port 5199`, with no ANTHROPIC_API_KEY in .dev.vars: the rules answer.
+// Needs `npm run dev -- --port 5199`, without DIAGNOSIS_MODEL: the rules answer.
 import { createServer } from "node:http";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import type { ProjectState } from "../src/lib/platform-types.ts";
@@ -82,7 +82,7 @@ try {
   check("two diagnoses at once end cleanly", twice.every((d) => d.status === 200 || d.status === 409) && twice.some((d) => d.status === 200), twice);
   const found = await agent.call("diagnose", { project: id });
   check("names the bug on one event type", found.data?.cause === "Bug on one event type", found);
-  check("says that no AI answered", found.data?.answered_by === "simple rules, no AI" && /No model key/.test(found.data?.note), found);
+  check("says that no AI answered", found.data?.answered_by === "simple rules, no AI" && /No AI model/.test(found.data?.note), found);
   check("and counts nothing", (await ada("GET", "/me")).body.ai.used === 0);
   check("proves it with real events", (await state()).events.some((e) => e.id === found.data?.evidence[0].event), found);
 

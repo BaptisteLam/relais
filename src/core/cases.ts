@@ -93,9 +93,11 @@ async function buildCase(cause: Cause, index: number, split: Split): Promise<Cas
   const attempts: Attempt[] = [];
   const hits: number[] = [];
   let now = 1_760_000_000_000;
+  let clockOffSince: number | undefined;
 
   for (let i = 0; i < r.healthy + r.failing; i++) {
     const faulty = i >= r.healthy;
+    if (i === r.healthy && cause === "clock_skew") clockOffSince = now;
     // The healthy run keeps the same clock gap unless the gap is itself the fault.
     const config = faulty || cause !== "clock_skew" ? r.config : DEFAULT_CONFIG;
     const world = faulty ? r.world : { ...HEALTHY_WORLD, secretVersion: config.secretVersion };
@@ -117,7 +119,7 @@ async function buildCase(cause: Cause, index: number, split: Split): Promise<Cas
     });
     now += Math.round((1000 / (faulty ? r.rate : 4)) * (0.6 + random() * 0.8));
   }
-  return { id: `${split}-${cause}-${index + 1}`, expected: cause, note: r.note, evidence: buildEvidence(attempts, r.config) };
+  return { id: `${split}-${cause}-${index + 1}`, expected: cause, note: r.note, evidence: buildEvidence(attempts, { ...r.config, clockOffSince }) };
 }
 
 export function buildCases(split: Split): Promise<Case[]> {

@@ -10,7 +10,14 @@ export default defineConfig(({ mode }) => ({
     observability: { enabled: true },
     assets: { notFoundHandling: "single-page-application", runWorkerFirst: ["/api/*", "/mcp"] },
     env: {
-      DIAGNOSIS_MODEL: bindings.text("claude-opus-5-6"),
+      // A Workers AI model, a Claude model (needs ANTHROPIC_API_KEY), or empty for the rules alone.
+      // Local runs use the rules unless asked, so tests cost nothing and always answer the same.
+      DIAGNOSIS_MODEL: bindings.text(mode === "development" ? process.env.DIAGNOSIS_MODEL ?? "" : "@cf/openai/gpt-oss-120b"),
+      AI: bindings.ai({ dev: { remote: true } }),
+      // Cloudflare gives 10,000 neurons a day. Stopping below keeps the diagnosis free, on a paid plan too.
+      DAILY_NEURONS: bindings.text("9500"),
+      DEMO_DAILY_NEURONS: bindings.text("4000"),
+      // Claude only: calls a day.
       DAILY_DIAGNOSES: bindings.text("200"),
       // Safety cap for all real projects together, on top of each plan's monthly number.
       PROJECT_DAILY_DIAGNOSES: bindings.text("500"),

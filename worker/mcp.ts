@@ -2,6 +2,7 @@ import { exports } from "cloudflare:workers";
 import { createMcpHandler, McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { activeActions, ActionSchema, CAUSE_ADVICE, describeAction } from "../src/core/remedies.ts";
+import { modelName } from "../src/core/types.ts";
 import type { ProjectDiagnosis } from "../src/lib/platform-types.ts";
 import * as db from "./db.ts";
 import { diagnoseProject } from "./diagnose.ts";
@@ -23,7 +24,7 @@ const publicAddress = (url: string) => { const { origin, pathname } = new URL(ur
 
 const showDiagnosis = (d: ProjectDiagnosis) => ({
   cause: CAUSE_ADVICE[d.cause].label, summary: d.summary, advice: CAUSE_ADVICE[d.cause].advice,
-  answered_by: d.engine === "claude" ? d.model : "simple rules, no AI", note: d.notice ?? undefined, at: time(d.at),
+  answered_by: d.engine === "rules" ? "simple rules, no AI" : modelName(d.model), note: d.notice ?? undefined, at: time(d.at),
   evidence: d.evidence.map((e) => ({ event: e.eventId, type: e.type, status: e.status ?? "no answer", why: e.why })),
 });
 

@@ -21,7 +21,7 @@ export function UsageBar({ me }: { me: Me }) {
       {share >= 1 && <p className="mt-3 text-sm text-wait">New events are refused until the 1st. The ones already accepted are still delivered.{me.planId !== "team" && <> <Link href="/app/billing" className="underline underline-offset-4">Get more events</Link></>}</p>}
       <p className="mt-5 flex flex-wrap justify-between gap-x-4 text-sm"><span>AI diagnoses this month</span>
         <span className="text-soft tabular-nums">{me.ai.ready ? `${me.ai.used} of ${me.plan.diagnoses}` : "Not switched on yet"}</span></p>
-      {!me.ai.ready && <p className="mt-1 text-sm text-faint">Simple rules answer for now. They're free and not counted.</p>}
+      {!me.ai.ready && <p className="mt-1 text-sm text-faint">Simple rules answer for now. They're not counted.</p>}
       {me.ai.ready && me.ai.used >= me.plan.diagnoses && <p className="mt-1 text-sm text-faint">Simple rules answer until the 1st.</p>}
     </div>
   );

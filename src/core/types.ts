@@ -87,6 +87,9 @@ export interface Diagnosis {
   cause: Cause;
   summary: string;
   evidence: { attempt: string; why: string }[];
-  engine: "claude" | "rules";
+  engine: "claude" | "workers-ai" | "rules";
   model: string;
 }
+
+/** "gpt-oss-120b" for "@cf/openai/gpt-oss-120b". */
+export const modelName = (id: string) => id.split("/").at(-1)!;

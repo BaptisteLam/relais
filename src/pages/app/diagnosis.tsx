@@ -1,6 +1,7 @@
 import { Check, Search, Undo2 } from "lucide-react";
 import { Button } from "@/components/ui/button.tsx";
 import { activeActions, CAUSE_ADVICE, describeAction, type Action } from "@/core/remedies.ts";
+import { modelName } from "@/core/types.ts";
 import type { ProjectState } from "@/lib/platform-types.ts";
 import { fullDate, request, useAction, when } from "@/lib/platform.ts";
 import { Link } from "@/lib/router.tsx";
@@ -65,7 +66,7 @@ export function DiagnosisPanel({ state, reload }: { state: ProjectState; reload:
             <h3 className="text-2xl tracking-tight">{CAUSE_ADVICE[d.cause].label}</h3>
             <p className="mt-3 break-words text-soft">{d.summary}</p>
             <p className="mt-4">{CAUSE_ADVICE[d.cause].advice}</p>
-            <p className="mt-5 text-sm text-faint"><span title={fullDate(d.at)}>{when(d.at)}</span>, by {d.engine === "claude" ? d.model : "simple rules, without AI"}. {d.notice} <Link href="/reliability" className="underline underline-offset-4 hover:text-ink">How often is it right?</Link></p>
+            <p className="mt-5 text-sm text-faint"><span title={fullDate(d.at)}>{when(d.at)}</span>, by {d.engine === "rules" ? "simple rules, without AI" : `${modelName(d.model)}, an AI model`}. {d.notice} <Link href="/reliability" className="underline underline-offset-4 hover:text-ink">How often is it right?</Link></p>
           </div>
           <div className="border-line p-5 max-lg:border-t sm:p-6 lg:border-l">
             <h3 className="text-sm text-faint">The tries that show it</h3>
