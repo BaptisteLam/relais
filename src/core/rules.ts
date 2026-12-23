@@ -1,4 +1,4 @@
-import { failed, type Evidence } from "./evidence.ts";
+import { failed, unreachable, type Evidence } from "./evidence.ts";
 import type { Cause, Diagnosis } from "./types.ts";
 
 const SMALL_KB = 8;
@@ -15,7 +15,7 @@ export function diagnoseWithRules(evidence: Evidence): Diagnosis {
     summary,
     evidence: refs.map((a) => ({
       attempt: a.ref,
-      why: a.status === null ? `timed out after ${a.durationMs} ms, ${a.kb} KB` : `returned ${a.status}`,
+      why: unreachable(a) ? "no connection" : a.status === null ? `timed out after ${a.durationMs} ms, ${a.kb} KB` : `returned ${a.status}`,
     })),
     engine: "rules",
     model: "rules-v1",
@@ -29,6 +29,7 @@ export function diagnoseWithRules(evidence: Evidence): Diagnosis {
   const matching = failures.filter((f) => String(f.status) === status);
 
   if (status === "null") {
+    if (matching.every(unreachable)) return done("outage", "The relay can't connect to the destination.", matching.slice(0, 3));
     // Only successes since the trouble started count: large payloads passed before it.
     const since = Math.min(...matching.map((f) => f.atMs));
     const passing = successes.filter((s) => s.atMs >= since).map((s) => s.kb);

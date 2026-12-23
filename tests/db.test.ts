@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import {
+  agentForToken, createToken, diagnosesUsed, listTokens, refundDiagnosis, revokeToken, takeDiagnosis,
   acceptInvite, accessibleProjects, createInvite, INVITE_MS, inviteOwner, listMembers, removeMember, savePlan, setCustomer,
   createKey, createProject, createSession, deleteUser, endSession, listKeys, accessProject, projectForKey, refundUsage,
   revokeKey, SESSION_MS, takeUsage, upsertUser, usage, userForSession, type User,
@@ -71,6 +72,29 @@ describe("accounts", () => {
     await refundUsage(db, ada.id, NOW);
     expect(await takeUsage(db, ada.id, "free", NOW)).toBe(true);
     expect(await takeUsage(db, ada.id, "free", Date.UTC(2027, 0, 1))).toBe(true);
+  });
+
+  it("counts AI diagnoses apart from events", async () => {
+    await takeUsage(db, ada.id, "free", NOW);
+    for (let i = 0; i < 10; i++) expect(await takeDiagnosis(db, ada.id, "free", NOW)).toBe(true);
+    expect(await takeDiagnosis(db, ada.id, "free", NOW)).toBe(false);
+    await refundDiagnosis(db, ada.id, NOW);
+    expect([await diagnosesUsed(db, ada.id, NOW), await usage(db, ada.id, NOW)]).toEqual([9, 1]);
+    expect(await takeDiagnosis(db, bob.id, "free", NOW)).toBe(true);
+    expect(await usage(db, bob.id, NOW)).toBe(0);
+  });
+
+  it("knows whose access token it is until it is revoked, and never stores it", async () => {
+    const { token, secret } = (await createToken(db, ada.id, "Claude Code", NOW))!;
+    expect(await agentForToken(db, secret, NOW + 5)).toEqual({ userId: ada.id, tokenId: token.id, name: "Claude Code" });
+    expect((await listTokens(db, ada.id))[0]!.usedAt).toBe(NOW + 5);
+    expect(db.dump()).not.toContain(secret);
+    expect(await projectForKey(db, secret)).toBeNull();
+    expect(await revokeToken(db, bob.id, token.id)).toBe(false);
+    expect(await revokeToken(db, ada.id, token.id)).toBe(true);
+    expect(await agentForToken(db, secret, NOW)).toBeNull();
+    for (let i = 0; i < 10; i++) expect(await createToken(db, ada.id, "x", NOW)).not.toBeNull();
+    expect(await createToken(db, ada.id, "x", NOW)).toBeNull();
   });
 
   it("removes everything with the account", async () => {

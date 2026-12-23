@@ -2,10 +2,12 @@ import { exports } from "cloudflare:workers";
 import { z } from "zod";
 import { checkEndpoint } from "../src/core/endpoint.ts";
 import { PLANS } from "../src/core/plans.ts";
+import { ActionSchema } from "../src/core/remedies.ts";
 import type { Me, ProjectState, ProjectSummary } from "../src/lib/platform-types.ts";
 import { clearSession, currentUser, isLocal, sessionToken } from "./auth.ts";
 import { billingReady, handleBilling, stopBilling } from "./billing.ts";
 import * as db from "./db.ts";
+import { diagnoseProject } from "./diagnose.ts";
 import { fail, notFound, readBody, readCapped } from "./http.ts";
 import { handleInvite, handleTeam } from "./team.ts";
 
@@ -70,10 +72,11 @@ export async function handleIngest(request: Request, env: Env): Promise<Response
 async function handleMe(request: Request, env: Env, user: db.User): Promise<Response> {
   if (request.method === "GET") {
     const { login, name, email, avatar, createdAt, plan, planStatus, planEndsAt } = user;
-    const used = await db.usage(env.DB, user.id, Date.now());
+    const [used, diagnoses] = await Promise.all([db.usage(env.DB, user.id, Date.now()), db.diagnosesUsed(env.DB, user.id, Date.now())]);
     return Response.json({
       login, name, email, avatar, createdAt, planId: plan, plan: PLANS[plan], planStatus, planEndsAt, used,
       billing: { ready: billingReady(env), customer: user.customerId !== null },
+      ai: { ready: !!env.ANTHROPIC_API_KEY, used: diagnoses },
     } satisfies Me);
   }
   if (request.method !== "DELETE") return fail(405, "Use GET or DELETE.");
@@ -145,6 +148,20 @@ async function handleProject(request: Request, env: Env, url: URL, user: db.User
     }
     case "POST events/:id/replay":
       return (await target.replay(id!)) ? Response.json({ ok: true }) : fail(409, "This event is being sent right now, or no longer exists.");
+    case "POST diagnosis": {
+      const result = await diagnoseProject(env, project);
+      return "error" in result ? fail(409, result.error) : Response.json(result.diagnosis);
+    }
+    case "POST proposals/:id/apply":
+    case "POST proposals/:id/dismiss":
+      return (await target.decide(id!, action === "apply", user.name ?? user.login)) ? Response.json({ ok: true })
+        : fail(409, "This suggestion was already answered, or replaced by a newer one.");
+    case "POST undo": {
+      const body = await readBody(request, ActionSchema);
+      if (!body) return fail(400, "Unknown setting.");
+      await target.undo(body);
+      return Response.json({ ok: true });
+    }
     case "POST replay":
       return Response.json({ count: await target.replayAll() });
     default:
@@ -153,6 +170,16 @@ async function handleProject(request: Request, env: Env, url: URL, user: db.User
 }
 
 const summary = ({ id, name, createdAt, owner }: db.ProjectAccess): ProjectSummary => ({ id, name, createdAt, owner });
+
+async function handleTokens(request: Request, env: Env, user: db.User, id: string | undefined): Promise<Response> {
+  if (id) return request.method === "DELETE" && (await db.revokeToken(env.DB, user.id, id)) ? Response.json({ ok: true }) : notFound();
+  if (request.method === "GET") return Response.json(await db.listTokens(env.DB, user.id));
+  if (request.method !== "POST") return fail(405, "Use GET or POST.");
+  const body = await readBody(request, Name);
+  if (!body) return fail(400, "Enter a name of 60 characters at most.");
+  const created = await db.createToken(env.DB, user.id, body.name, Date.now());
+  return created ? Response.json(created, { status: 201 }) : fail(409, "You can have ten tokens. Revoke one first.");
+}
 
 /** Everything the signed-in interface uses. */
 export async function handlePlatform(request: Request, env: Env, url: URL, path: string[]): Promise<Response> {
@@ -166,6 +193,7 @@ export async function handlePlatform(request: Request, env: Env, url: URL, path:
   if (resource === "me") return handleMe(request, env, user);
   if (resource === "billing") return handleBilling(request, env, url, user, id);
   if (resource === "team") return handleTeam(request, env, user, path.slice(1));
+  if (resource === "tokens") return handleTokens(request, env, user, id);
   if (resource === "invites") return handleInvite(request, env, user, id);
   if (resource !== "projects") return notFound();
   if (!id) {

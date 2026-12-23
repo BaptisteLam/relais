@@ -5,7 +5,7 @@ const STATE = "__Host-relais_oauth";
 const ATTRIBUTES = "Path=/; HttpOnly; Secure; SameSite=Lax";
 
 /** The only pages a sign-in can lead to. A fixed list, so a link can't send someone to another site. */
-const DESTINATIONS = ["/app", "/app/billing", "/app/team", "/join"];
+const DESTINATIONS = ["/app", "/app/billing", "/app/team", "/app/account", "/join"];
 const destination = (next: string | null | undefined) => (next && DESTINATIONS.includes(next) ? next : "/app");
 
 const setCookie = (name: string, value: string, seconds: number) => `${name}=${value}; ${ATTRIBUTES}; Max-Age=${seconds}`;

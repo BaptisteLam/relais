@@ -108,6 +108,13 @@ async function team() {
   check("a member can't delete the project", (await member("DELETE", `/projects/${id}`)).status === 403);
   check("an outsider sees nothing", (await outsider("GET", `/projects/${id}`)).status === 404);
 
+  const agent = (await member("POST", "/tokens", { name: "Agent" })).body.secret;
+  const asAgent = async () => (await fetch(`${base}/mcp`, {
+    method: "POST", headers: { authorization: `Bearer ${agent}`, "content-type": "application/json", accept: "application/json, text/event-stream" },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "get_project", arguments: { project: id } } }),
+  })).text();
+  check("a member's agent sees the shared project", (await asAgent()).includes("Shared"));
+
   const roster = (await olga("GET", "/team")).body;
   const memberId = roster.members[0].id;
   check("nobody else can remove a member", (await outsider("DELETE", `/team/members/${memberId}`)).status === 404 && (await olga("GET", "/team")).body.members.length === 1);
@@ -117,6 +124,7 @@ async function team() {
   check("and get it back with it", (await member("GET", `/projects/${id}`)).status === 200);
   await olga("DELETE", `/team/members/${memberId}`);
   check("a removed member loses access", (await member("GET", `/projects/${id}`)).status === 404);
+  check("and so does their agent", (await asAgent()).includes("No such project"));
   await Promise.all([olga, bob, cleo].map((api) => api("DELETE", "/me")));
 }
 

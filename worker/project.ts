@@ -1,20 +1,32 @@
 import { DurableObject } from "cloudflare:workers";
+import { buildEvidence, incidentStart, selectAttempts, type Evidence } from "../src/core/evidence.ts";
 import { Outbox } from "../src/core/outbox.ts";
-import type { EventDetail, ProjectActivity } from "../src/lib/platform-types.ts";
+import { Proposals, type Proposal } from "../src/core/proposals.ts";
+import { activeActions, remedyFor, sameAction, type Action } from "../src/core/remedies.ts";
+import type { EventDetail, ProjectActivity, ProjectDiagnosis } from "../src/lib/platform-types.ts";
 import { deliver } from "./deliver.ts";
+import type { EngineRun } from "./engine.ts";
 import { durableSql } from "./sql.ts";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const HOUR_MS = 60 * 60 * 1000;
 const MAX_STORED_BYTES = 1024 ** 3;
+const MIN_FAILURES = 3;
+const MAX_LOG = 1000;
+/** Longer than the model call and its retry, so a lost request never blocks the next diagnosis for long. */
+const DIAGNOSIS_LEASE_MS = 100_000;
+const failure = (a: { status: number | null }) => a.status === null || a.status < 200 || a.status >= 300;
 
 /** One project's events, deliveries and signing secret. The worker checks who is asking before it calls this. */
 export class Project extends DurableObject<Env> {
   private readonly outbox: Outbox;
+  private readonly proposals: Proposals;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
-    this.outbox = new Outbox(durableSql(ctx.storage));
+    const sql = durableSql(ctx.storage);
+    this.outbox = new Outbox(sql);
+    this.proposals = new Proposals(sql);
   }
 
   private get retentionMs(): number {
@@ -30,7 +42,7 @@ export class Project extends DurableObject<Env> {
   }
 
   override async alarm(): Promise<void> {
-    await this.outbox.tick(() => Date.now(), (event, url, secrets) => deliver(url, event.id, event.payload, secrets));
+    await this.outbox.tick(() => Date.now(), (event, url, secrets, timeoutMs) => deliver(url, event.id, event.payload, secrets, timeoutMs));
     this.outbox.sweep(Date.now(), this.retentionMs);
     await this.schedule();
   }
@@ -55,7 +67,81 @@ export class Project extends DurableObject<Env> {
       counts: this.outbox.counts(),
       board: this.outbox.events({ limit: 200 }).reverse().map(({ id, type, state, attempts }) => ({ id, type, state, attempts })),
       events: this.outbox.events({ ...query, limit: 50 }),
+      recentFailures: this.outbox.log(Date.now() - DAY_MS, MAX_LOG).filter(failure).length,
+      diagnosis: this.outbox.get<ProjectDiagnosis>("diagnosis"),
+      proposals: this.proposals.list(),
+      controls: this.outbox.controls,
+      held: this.outbox.heldCount(),
     };
+  }
+
+  /** The evidence of the latest incident, for one diagnosis at a time. */
+  startDiagnosis(): { evidence: Evidence } | { error: string } {
+    const now = Date.now();
+    if ((this.outbox.get<number>("diagnosing") ?? 0) > now) return { error: "A diagnosis is already running. It takes a minute at most." };
+    const log = this.outbox.log(now - DAY_MS, MAX_LOG);
+    const failures = log.filter(failure).length;
+    if (failures < MIN_FAILURES) {
+      return { error: `Not enough to go on: ${failures} failed ${failures === 1 ? "try" : "tries"} in the last 24 hours, and a diagnosis needs ${MIN_FAILURES}.` };
+    }
+    this.outbox.set("diagnosing", now + DIAGNOSIS_LEASE_MS);
+    const { held: heldTypes, timeoutMs } = this.outbox.controls;
+    return { evidence: buildEvidence(selectAttempts(log, incidentStart(log)!), { timeoutMs, heldTypes, clockOffsetMs: 0 }) };
+  }
+
+  cancelDiagnosis(): void {
+    this.outbox.set("diagnosing", 0);
+  }
+
+  finishDiagnosis({ diagnosis, notice }: EngineRun, evidence: Evidence): ProjectDiagnosis {
+    const now = Date.now();
+    const saved: ProjectDiagnosis = {
+      ...diagnosis, notice, at: now,
+      evidence: diagnosis.evidence.map(({ attempt, why }) => {
+        const { type, status } = evidence.attempts.find((a) => a.ref === attempt)!;
+        return { attempt, why, type, status, eventId: this.outbox.eventOfAttempt(Number(attempt.slice(1))) };
+      }),
+    };
+    const action = remedyFor(diagnosis.cause, evidence);
+    this.ctx.storage.transactionSync(() => {
+      this.outbox.set("diagnosis", saved);
+      this.outbox.set("diagnosing", 0);
+      this.proposals.withdrawDiagnosis();
+      if (action && !this.active(action)) {
+        this.proposals.create({ action, reason: diagnosis.summary, source: "diagnosis", author: diagnosis.engine === "claude" ? "Claude" : "Rule engine" }, now);
+      }
+    });
+    return saved;
+  }
+
+  private active(action: Action): boolean {
+    return activeActions(this.outbox.controls).some((a) => sameAction(a, action));
+  }
+
+  /** Records a suggestion. It changes nothing until a person applies it. */
+  propose(action: Action, reason: string, author: string): { proposal: Proposal } | { error: string } {
+    if (action.kind === "hold" && !this.outbox.hasType(action.type)) return { error: `This project has no "${action.type}" event.` };
+    if (this.active(action)) return { error: "This setting is already in force." };
+    if (action.kind === "resend" && this.outbox.counts().attention === 0) return { error: "No event is set aside." };
+    const proposal = this.proposals.create({ action, reason, source: "agent", author }, Date.now());
+    return proposal ? { proposal } : { error: "Ten suggestions are already waiting for an answer." };
+  }
+
+  /** A person's answer to a suggestion. The change comes from what was stored, never from the request. */
+  async decide(id: string, apply: boolean, by: string): Promise<boolean> {
+    const now = Date.now();
+    const done = this.ctx.storage.transactionSync(() => {
+      const action = this.proposals.decide(id, apply ? "applied" : "dismissed", by, now);
+      if (action && apply) this.outbox.control(action, true, now);
+      return action !== null;
+    });
+    if (done) await this.schedule();
+    return done;
+  }
+
+  async undo(action: Action): Promise<void> {
+    this.outbox.control(action, false, Date.now());
+    await this.schedule();
   }
 
   event(id: string): EventDetail | null {
@@ -72,7 +158,7 @@ export class Project extends DurableObject<Env> {
     if (!endpoint) return { ok: false, reason: "Add an endpoint first." };
     const challenge = crypto.randomUUID();
     const body = JSON.stringify({ type: "relais.verification", timestamp: new Date().toISOString(), data: { challenge } });
-    const reply = await deliver(endpoint.url, `ver_${crypto.randomUUID()}`, body, this.outbox.secrets(Date.now()));
+    const reply = await deliver(endpoint.url, `ver_${crypto.randomUUID()}`, body, this.outbox.secrets(Date.now()), this.outbox.controls.timeoutMs);
     if (reply.status === null) return { ok: false, reason: reply.body };
     if (reply.status < 200 || reply.status >= 300) return { ok: false, reason: `Your endpoint answered ${reply.status} instead of 200.` };
     if (!reply.body.includes(challenge)) return { ok: false, reason: "Your endpoint answered, but without the challenge we sent." };

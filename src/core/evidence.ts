@@ -1,5 +1,5 @@
 import { SIGNATURE_TOLERANCE_MS } from "./destination.ts";
-import type { Attempt, EventType, RelayConfig } from "./types.ts";
+import type { Attempt } from "./types.ts";
 
 /**
  * What an on-call engineer could read in the relay's own logs, and nothing else.
@@ -8,14 +8,14 @@ import type { Attempt, EventType, RelayConfig } from "./types.ts";
 export interface Evidence {
   timeoutMs: number;
   signatureToleranceS: number;
-  heldTypes: EventType[];
+  heldTypes: string[];
   attempts: EvidenceAttempt[];
 }
 
 export interface EvidenceAttempt {
   ref: string;
   atMs: number;
-  type: EventType;
+  type: string;
   kb: number;
   status: number | null;
   durationMs: number;
@@ -26,14 +26,31 @@ export interface EvidenceAttempt {
 
 export const MAX_EVIDENCE = 40;
 
+/** One line of a delivery log, from the demo or from a real project. */
+export type LoggedAttempt = Omit<Attempt, "type" | "messageId"> & { type: string };
+type Reader = { timeoutMs: number; clockOffsetMs: number; heldTypes: string[] };
+
+const QUIET_MS = 60 * 60 * 1000;
+
+/** When the latest run of failures began: walking back from the last one, until an hour without any. */
+export function incidentStart(attempts: LoggedAttempt[]): number | null {
+  let start: number | null = null;
+  for (const a of attempts.toReversed()) {
+    if (a.status !== null && a.status >= 200 && a.status < 300) continue;
+    if (start !== null && start - a.sentAt > QUIET_MS) break;
+    start = a.sentAt;
+  }
+  return start;
+}
+
 /**
  * Picks the attempts worth reading:
  * - before the change, only successes, because older failures belong to another incident;
  * - after it, the successes too, because "what still works" is half the diagnosis;
  * - the first failures as well as the last, because retries soon fill the end of the log.
  */
-export function selectAttempts(attempts: Attempt[], since: number): Attempt[] {
-  const passed = (a: Attempt) => a.status !== null && a.status < 300;
+export function selectAttempts(attempts: LoggedAttempt[], since: number): LoggedAttempt[] {
+  const passed = (a: LoggedAttempt) => a.status !== null && a.status < 300;
   const after = attempts.filter((a) => a.sentAt >= since);
   const failures = after.filter((a) => !passed(a));
   return [
@@ -44,7 +61,7 @@ export function selectAttempts(attempts: Attempt[], since: number): Attempt[] {
   ].sort((a, b) => a.n - b.n);
 }
 
-export function buildEvidence(attempts: Attempt[], config: RelayConfig): Evidence {
+export function buildEvidence(attempts: LoggedAttempt[], config: Reader): Evidence {
   const recent = attempts.slice(-MAX_EVIDENCE);
   const start = recent[0]?.sentAt ?? 0;
   return {
@@ -66,6 +83,9 @@ export function buildEvidence(attempts: Attempt[], config: RelayConfig): Evidenc
 
 export const failed = (a: EvidenceAttempt) => a.status === null || a.status >= 300;
 
-export function failingTypes(evidence: Evidence): EventType[] {
+/** The relay never reached the destination, as opposed to waiting for an answer that didn't come. */
+export const unreachable = (a: EvidenceAttempt) => a.status === null && /^(connection failed|Couldn't connect)/.test(a.body);
+
+export function failingTypes(evidence: Evidence): string[] {
   return [...new Set(evidence.attempts.filter(failed).map((a) => a.type))];
 }

@@ -1,6 +1,7 @@
 import { exports } from "cloudflare:workers";
 import { handleAuth } from "./auth.ts";
 import { handleStripeWebhook } from "./billing.ts";
+import { handleMcp } from "./mcp.ts";
 import { handleIngest, handlePlatform } from "./platform.ts";
 import { CAUSES, type FaultCause } from "../src/core/types.ts";
 
@@ -9,18 +10,12 @@ export { Destination } from "./destination.ts";
 export { Project } from "./project.ts";
 export { Workspace } from "./workspace.ts";
 
-declare global {
-  interface Env {
-    /** Optional secret. Set with `cf deploy --secrets-file`. */
-    ANTHROPIC_API_KEY?: string;
-  }
-}
-
 const ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const fail = (status: number, error: string) => Response.json({ error }, { status });
 
 async function handle(request: Request, env: Env): Promise<Response> {
   const url = new URL(request.url);
+  if (url.pathname === "/mcp") return handleMcp(request, env, url);
   const path = url.pathname.split("/").slice(2);
   const [resource, id, action] = path;
   if (resource === "v1" && id === "events" && path.length === 2) return handleIngest(request, env);

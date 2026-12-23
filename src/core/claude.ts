@@ -1,7 +1,7 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod";
-import type { Evidence } from "./evidence.ts";
+import { unreachable, type Evidence } from "./evidence.ts";
 import { CAUSE_INFO } from "./faults.ts";
 import { CAUSES, type Diagnosis } from "./types.ts";
 
@@ -33,7 +33,7 @@ How to read the log:
 
 export function renderEvidence(evidence: Evidence): string {
   const rows = evidence.attempts.map((a) =>
-    [a.ref, a.atMs, a.type, a.kb, a.status ?? "timeout", a.durationMs, a.clockGapS ?? "-", JSON.stringify(a.body)].join(" | "));
+    [a.ref, a.atMs, a.type, a.kb, a.status ?? (unreachable(a) ? "no connection" : "timeout"), a.durationMs, a.clockGapS ?? "-", JSON.stringify(a.body)].join(" | "));
   return [
     `timeout_ms: ${evidence.timeoutMs}`,
     `signature_tolerance_s: ${evidence.signatureToleranceS}`,

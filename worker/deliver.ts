@@ -1,7 +1,6 @@
 import { signatureHeaders } from "../src/core/signature.ts";
 import type { AttemptResult } from "../src/core/types.ts";
 
-const TIMEOUT_MS = 10_000;
 const MAX_REPLY_BYTES = 2048;
 
 /** Reads the start of the reply and hangs up, so an endpoint can't make us download without end. */
@@ -21,7 +20,7 @@ async function readStart(response: Response): Promise<string> {
   return text;
 }
 
-export async function deliver(url: string, id: string, body: string, secrets: string[]): Promise<AttemptResult> {
+export async function deliver(url: string, id: string, body: string, secrets: string[], timeoutMs: number): Promise<AttemptResult> {
   const started = Date.now();
   try {
     const response = await fetch(url, {
@@ -30,7 +29,7 @@ export async function deliver(url: string, id: string, body: string, secrets: st
       redirect: "manual",
       headers: { "content-type": "application/json", "user-agent": "Relais/1.0", ...(await signatureHeaders(id, body, secrets, started)) },
       body,
-      signal: AbortSignal.timeout(TIMEOUT_MS),
+      signal: AbortSignal.timeout(timeoutMs),
     });
     const date = Date.parse(response.headers.get("date") ?? "");
     const text = await readStart(response);
@@ -39,7 +38,7 @@ export async function deliver(url: string, id: string, body: string, secrets: st
     const timedOut = error instanceof Error && error.name === "TimeoutError";
     return {
       status: null,
-      body: timedOut ? `No answer within ${TIMEOUT_MS / 1000} seconds.` : "Couldn't connect to the endpoint.",
+      body: timedOut ? `No answer within ${timeoutMs / 1000} seconds.` : "Couldn't connect to the endpoint.",
       durationMs: Date.now() - started,
       serverTime: null,
     };

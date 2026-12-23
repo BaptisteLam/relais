@@ -1,13 +1,12 @@
 import { DurableObject, exports } from "cloudflare:workers";
-import Anthropic from "@anthropic-ai/sdk";
-import { diagnoseWithClaude, DiagnosisError } from "../src/core/claude.ts";
 import { buildRequest, DEFAULT_CONFIG, HEALTHY_WORLD } from "../src/core/destination.ts";
-import { buildEvidence, failingTypes, selectAttempts, type Evidence } from "../src/core/evidence.ts";
+import { buildEvidence, failingTypes, selectAttempts } from "../src/core/evidence.ts";
 import { applyFault, applyFix } from "../src/core/faults.ts";
 import { Relay, type Send } from "../src/core/relay.ts";
-import { diagnoseWithRules } from "../src/core/rules.ts";
-import { EVENT_TYPES, type AttemptResult, type Diagnosis, type EventType, type FaultCause } from "../src/core/types.ts";
+import { EVENT_TYPES, type AttemptResult, type EventType, type FaultCause } from "../src/core/types.ts";
 import type { WorkspaceState } from "../src/lib/api-types.ts";
+import { claudeClient, DAILY_USED } from "./diagnose.ts";
+import { runEngine } from "./engine.ts";
 import { durableSql } from "./sql.ts";
 
 const LIFETIME_MS = 24 * 60 * 60 * 1000;
@@ -151,29 +150,10 @@ export class Workspace extends DurableObject<Env> {
     this.relay.set("diagnoses", used + 1);
     const since = this.relay.get<number>("faultSince") ?? 0;
     const evidence = buildEvidence(selectAttempts(this.relay.attempts(3000), since), this.relay.config);
-    const { diagnosis, notice } = await this.runEngine(evidence);
-    this.relay.set("diagnosis", { ...diagnosis, fixed: false, notice, failingTypes: failingTypes(evidence) } satisfies StoredDiagnosis);
+    const { diagnosis, notice } = await runEngine(evidence, claudeClient(this.env), this.env.DIAGNOSIS_MODEL, async () =>
+      (await exports.Budget.getByName("global").take(Number(this.env.DAILY_DIAGNOSES))) ? null : DAILY_USED);
+    this.relay.set("diagnosis", { ...diagnosis, fixed: false, notice, failingTypes: failingTypes(evidence) as EventType[] } satisfies StoredDiagnosis);
     return true;
-  }
-
-  private async runEngine(evidence: Evidence): Promise<{ diagnosis: Diagnosis; notice: string | null }> {
-    const fallback = (notice: string) => ({ diagnosis: diagnoseWithRules(evidence), notice });
-    if (!this.env.ANTHROPIC_API_KEY) return fallback("No model key is configured here, so the rule engine answered.");
-    if (!(await exports.Budget.getByName("global").take(Number(this.env.DAILY_DIAGNOSES)))) {
-      return fallback("Today's model budget is used up, so the rule engine answered.");
-    }
-    try {
-      const client = new Anthropic({ apiKey: this.env.ANTHROPIC_API_KEY, timeout: 45_000, maxRetries: 1 });
-      const run = await diagnoseWithClaude(client, evidence, this.env.DIAGNOSIS_MODEL);
-      return { diagnosis: run.diagnosis, notice: null };
-    } catch (error) {
-      console.error("diagnosis failed", error instanceof Error ? error.message : error);
-      return fallback(
-        error instanceof DiagnosisError
-          ? "The model's answer failed validation, so the rule engine answered."
-          : "The model could not be reached, so the rule engine answered.",
-      );
-    }
   }
 
   /** Runs the fix for the stored diagnosis. The visitor approves it; they never choose its content. */

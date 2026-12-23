@@ -5,3 +5,5 @@ GITHUB_CLIENT_SECRET=
 # Payments: a Stripe TEST key from https://dashboard.stripe.com/test/apikeys, then `npm run stripe:setup` fills the second line.
 STRIPE_SECRET_KEY=
 STRIPE_WEBHOOK_SECRET=
+# Diagnosis: a Claude API key from https://platform.claude.com. Leave it empty and simple rules answer instead.
+ANTHROPIC_API_KEY=

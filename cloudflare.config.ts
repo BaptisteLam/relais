@@ -8,10 +8,14 @@ export default defineConfig(({ mode }) => ({
     compatibilityFlags: ["nodejs_compat"],
     entrypoint,
     observability: { enabled: true },
-    assets: { notFoundHandling: "single-page-application", runWorkerFirst: ["/api/*"] },
+    assets: { notFoundHandling: "single-page-application", runWorkerFirst: ["/api/*", "/mcp"] },
     env: {
       DIAGNOSIS_MODEL: bindings.text("claude-opus-5-6"),
       DAILY_DIAGNOSES: bindings.text("200"),
+      // Safety cap for all real projects together, on top of each plan's monthly number.
+      PROJECT_DAILY_DIAGNOSES: bindings.text("500"),
+      // Empty is allowed: the rules answer instead.
+      ANTHROPIC_API_KEY: bindings.secret(),
       // "1" only under `vite dev`: allows test sign-in and http://localhost endpoints. Empty in every build.
       LOCAL_MODE: bindings.text(mode === "development" ? "1" : ""),
       GITHUB_CLIENT_ID: bindings.secret(),
@@ -20,6 +24,7 @@ export default defineConfig(({ mode }) => ({
       STRIPE_WEBHOOK_SECRET: bindings.secret(),
       DB: bindings.d1({ id: "2874ed92-3f48-4dd3-81a0-3d5174a37fa2", name: "relais" }),
       INGEST_LIMIT: bindings.rateLimit({ namespace: "1002", simple: { limit: 300, period: 10 } }),
+      MCP_LIMIT: bindings.rateLimit({ namespace: "1003", simple: { limit: 60, period: 60 } }),
       CREATE_LIMIT: bindings.rateLimit({ namespace: "1001", simple: { limit: 10, period: 60 } }),
     },
     exports: {

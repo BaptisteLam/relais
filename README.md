@@ -19,6 +19,8 @@ In the console, send 100 messages, choose one of nine failures, and ask for the 
 
 The diagnosis uses Claude when a key is present. Without one, a rule engine answers and the interface says so. The live demo has no key yet.
 
+On real projects the diagnosis reads delivery attempts only, never the body of an event. An AI agent can investigate through the MCP server at `/mcp`: six tools to read, diagnose and suggest. None of them applies a change; a signed-in person does that on the project page. `npm run smoke:mcp` checks it against a local server.
+
 ```bash
 cp .dev.vars.example .dev.vars   # then add your ANTHROPIC_API_KEY
 ```

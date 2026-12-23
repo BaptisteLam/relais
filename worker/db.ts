@@ -144,6 +144,52 @@ export async function usage(db: D1Database, userId: string, now: number): Promis
   return (await db.prepare(`SELECT events FROM usage WHERE user_id = ? AND month = ?`).bind(userId, month(now)).first<number>("events")) ?? 0;
 }
 
+/** Counts one AI diagnosis, or returns false when the month's are used up. */
+export async function takeDiagnosis(db: D1Database, userId: string, plan: PlanId, now: number): Promise<boolean> {
+  return (await db.prepare(
+    `INSERT INTO usage (user_id, month, events, diagnoses) VALUES (?, ?, 0, 1)
+     ON CONFLICT (user_id, month) DO UPDATE SET diagnoses = diagnoses + 1 WHERE diagnoses < ? RETURNING diagnoses`,
+  ).bind(userId, month(now), PLANS[plan].diagnoses).first()) !== null;
+}
+
+export const refundDiagnosis = (db: D1Database, userId: string, now: number) =>
+  db.prepare(`UPDATE usage SET diagnoses = diagnoses - 1 WHERE user_id = ? AND month = ? AND diagnoses > 0`).bind(userId, month(now)).run();
+
+export async function diagnosesUsed(db: D1Database, userId: string, now: number): Promise<number> {
+  return (await db.prepare(`SELECT diagnoses FROM usage WHERE user_id = ? AND month = ?`).bind(userId, month(now)).first<number>("diagnoses")) ?? 0;
+}
+
+const MAX_TOKENS = 10;
+const TOKEN = `id, name, hint, created_at AS createdAt, used_at AS usedAt`;
+export interface TokenRow extends KeyRow { usedAt: number | null }
+
+/** An access token for AI agents. Returned once, stored as a hash. Null when the person already has ten. */
+export async function createToken(db: D1Database, userId: string, name: string, now: number): Promise<{ token: TokenRow; secret: string } | null> {
+  const secret = randomToken("rm_");
+  const token = await db.prepare(
+    `INSERT INTO agent_tokens (id, user_id, name, hint, token_hash, created_at)
+     SELECT ?, ?, ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM agent_tokens WHERE user_id = ?) < ? RETURNING ${TOKEN}`,
+  ).bind(crypto.randomUUID(), userId, name, secret.slice(-4), await sha256(secret), now, userId, MAX_TOKENS).first<TokenRow>();
+  return token && { token, secret };
+}
+
+export async function listTokens(db: D1Database, userId: string): Promise<TokenRow[]> {
+  return (await db.prepare(`SELECT ${TOKEN} FROM agent_tokens WHERE user_id = ? ORDER BY created_at`).bind(userId).all<TokenRow>()).results;
+}
+
+export async function revokeToken(db: D1Database, userId: string, id: string): Promise<boolean> {
+  return (await db.prepare(`DELETE FROM agent_tokens WHERE id = ? AND user_id = ? RETURNING id`).bind(id, userId).first()) !== null;
+}
+
+/** Whose token this is. "Last used" is written once a minute at most. */
+export async function agentForToken(db: D1Database, secret: string, now: number): Promise<{ userId: string; tokenId: string; name: string } | null> {
+  const row = await db.prepare(`SELECT id AS tokenId, user_id AS userId, name, used_at AS usedAt FROM agent_tokens WHERE token_hash = ?`)
+    .bind(await sha256(secret)).first<{ userId: string; tokenId: string; name: string; usedAt: number | null }>();
+  if (!row) return null;
+  if (now - (row.usedAt ?? 0) > 60_000) await db.prepare(`UPDATE agent_tokens SET used_at = ? WHERE id = ?`).bind(now, row.tokenId).run();
+  return { userId: row.userId, tokenId: row.tokenId, name: row.name };
+}
+
 export const setCustomer = (db: D1Database, userId: string, customerId: string) =>
   db.prepare(`UPDATE users SET stripe_customer_id = ? WHERE id = ? AND stripe_customer_id IS NULL`).bind(customerId, userId).run();
 

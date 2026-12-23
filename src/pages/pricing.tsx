@@ -2,6 +2,7 @@ import { Button } from "@/components/ui/button.tsx";
 import { PlanCells } from "@/components/plan-cells.tsx";
 import { TEST_NOTICE } from "@/components/plan-facts.ts";
 import { PLAN_IDS, PLANS, type Plan, type PlanId } from "@/core/plans.ts";
+import { claude } from "@/lib/reports.ts";
 import { Link } from "@/lib/router.tsx";
 
 const PITCH: Record<PlanId, string> = {
@@ -16,12 +17,16 @@ const ROWS: [string, (p: Plan) => string][] = [
   ["People", (p) => (p.members === 1 ? "1" : `Up to ${p.members}`)],
   ["Retries over about 24 hours", () => "Included"],
   ["Signed deliveries", () => "Included"],
-  ["AI diagnoses a month (not available yet)", (p) => String(p.diagnoses)],
+  ["Diagnosis by simple rules", () => "Included"],
+  ["MCP server for your AI agent", () => "Included"],
+  // Sold as available only once its accuracy is published.
+  [claude ? "AI diagnoses a month" : "AI diagnoses a month (once its accuracy is measured)", (p) => String(p.diagnoses)],
 ];
 const QUESTIONS = [
   ["What counts as an event?", "Each event your app sends counts once. Retries, replays and repeated idempotency keys are free."],
   ["What happens at the limit?", "New events get a clear 429 error until the 1st of the next month, or until you change plan. Events already accepted are still delivered. There is never an overage bill."],
   ["Can I cancel?", "Yes, from the billing page, in two clicks. You keep your plan until the end of the month you paid for, then go back to Free."],
+  ["Does an AI read my events?", "Never their body. A diagnosis reads the delivery tries: event type, size, timing, status and the start of your endpoint's reply."],
   ["What happens to my projects if I go back to Free?", "They keep working. You can't create new ones above the limit, history shortens to 3 days, and people you invited lose access."],
 ] as const;
 

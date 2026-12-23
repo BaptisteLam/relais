@@ -1,6 +1,9 @@
 import type { Endpoint, OutboxAttempt, OutboxCounts, OutboxEvent } from "../core/outbox.ts";
 import type { Plan, PlanId } from "../core/plans.ts";
+import type { Proposal } from "../core/proposals.ts";
 import type { MessageState } from "../core/relay.ts";
+import type { Controls } from "../core/remedies.ts";
+import type { Diagnosis } from "../core/types.ts";
 
 export interface Me {
   login: string;
@@ -15,6 +18,15 @@ export interface Me {
   planEndsAt: number | null;
   billing: { ready: boolean; customer: boolean };
   used: number;
+  /** `ready` is false when this server has no model key: the rules answer, and nothing is counted. */
+  ai: { ready: boolean; used: number };
+}
+export interface AgentToken { id: string; name: string; hint: string; createdAt: number; usedAt: number | null }
+/** The latest diagnosis of a real project. Each piece of evidence leads to its event. */
+export interface ProjectDiagnosis extends Omit<Diagnosis, "evidence"> {
+  notice: string | null;
+  at: number;
+  evidence: { attempt: string; why: string; eventId: string | null; type: string; status: number | null }[];
 }
 /** `owner` is null on your own projects, and a name on the ones a team shares with you. */
 export interface ProjectSummary { id: string; name: string; createdAt: number; owner: string | null }
@@ -33,6 +45,12 @@ export interface ProjectActivity {
   /** The last 200 events, oldest first. */
   board: { id: string; type: string; state: MessageState; attempts: number }[];
   events: OutboxEvent[];
+  /** Failed attempts in the last day. */
+  recentFailures: number;
+  diagnosis: ProjectDiagnosis | null;
+  proposals: Proposal[];
+  controls: Controls;
+  held: number;
 }
 export interface ProjectState extends ProjectActivity { project: ProjectSummary; keys: ApiKey[] }
 export type EventDetail = OutboxEvent & { payload: string; tries: OutboxAttempt[] };

@@ -7,6 +7,7 @@ import { Code } from "@/components/ui/copy.tsx";
 import type { ProjectState } from "@/lib/platform-types.ts";
 import { fullDate, request, useAction, useApi, when } from "@/lib/platform.ts";
 import { Link, navigate } from "@/lib/router.tsx";
+import { ActiveSettings, DiagnosisPanel } from "./diagnosis.tsx";
 import { EndpointForm, KeyForm } from "./settings.tsx";
 import { Loading, Problem } from "./shared.tsx";
 
@@ -55,12 +56,15 @@ export function ProjectPage({ id }: { id: string }) {
     <div className="shell py-10">
       <ProjectHeader project={state.project} tab="activity" />
       {!ready && <Setup state={state} reload={reload} />}
+      <ActiveSettings state={state} reload={reload} />
 
       <div className="mt-10 flex flex-wrap items-center gap-3">
         <p role="status" className="mr-auto text-sm text-soft">
           {failed ? <span className="text-bad">{failed}</span> : error ? <span className="text-wait">Can't refresh right now. Trying again.</span>
             : endpoint && !endpoint.verified && total > 0 ? "Events are held until your endpoint is verified."
+            : state.controls.paused ? "Deliveries are paused. Relais tries one event a minute."
             : counts.attention ? `${counts.attention} set aside after a day of retries. Fix your endpoint, then send them again.`
+            : state.held > 0 ? `${state.held.toLocaleString("en")} held until you undo the setting above.`
             : counts.retrying ? `${counts.retrying} being retried.` : total ? "Every event is delivered or on its way." : "No events yet."}
         </p>
         {counts.attention > 0 && <Button size="sm" disabled={busy} onClick={() => act("/replay")}><RotateCcw />Send them again</Button>}
@@ -74,6 +78,8 @@ export function ProjectPage({ id }: { id: string }) {
           </div>
         ))}
       </dl>
+
+      <DiagnosisPanel state={state} reload={reload} />
 
       <section className="mt-14">
         <div className="flex flex-wrap items-center justify-between gap-4">

@@ -17,6 +17,7 @@
     "types": "cf workers types",
     "smoke": "node evals/smoke.ts",
     "smoke:platform": "node evals/platform.ts",
+    "smoke:mcp": "node evals/mcp.ts",
     "smoke:billing": "node evals/billing.ts",
     "stripe:setup": "node scripts/stripe.ts"
   },
@@ -24,6 +25,7 @@
     "@anthropic-ai/sdk": "^1.25.0",
     "@fontsource-variable/geist": "^5.3.1",
     "@fontsource-variable/geist-mono": "^5.3.1",
+    "@modelcontextprotocol/server": "^2.6.0",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "lucide-react": "^1.96.0",
@@ -36,6 +38,7 @@
   },
   "devDependencies": {
     "@cloudflare/vite-plugin": "^2.0.0",
+    "@modelcontextprotocol/client": "^2.6.0",
     "@tailwindcss/vite": "^4.3.5",
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",

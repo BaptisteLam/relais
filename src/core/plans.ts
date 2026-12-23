@@ -10,7 +10,7 @@ export interface Plan {
   projects: number;
   /** People with access, the owner included. */
   members: number;
-  /** AI diagnoses per month. Not available on projects yet. */
+  /** Diagnoses answered by the model, per month, all projects together. Rule answers are not counted. */
   diagnoses: number;
 }
 
