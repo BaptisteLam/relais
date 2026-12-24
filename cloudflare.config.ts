@@ -18,7 +18,7 @@ export default defineConfig(({ mode }) => ({
     env: {
       ASSETS: bindings.assets(),
       // GitHub sends people back to one address only, so every sign-in starts from it.
-      SIGN_IN_ORIGIN: bindings.text("https://relais.baptiste-trinitystudio.workers.dev"),
+      SIGN_IN_ORIGIN: bindings.text("https://relaishooks.com"),
       // A Workers AI model, a Claude model (needs ANTHROPIC_API_KEY), or empty for the rules alone.
       // Local runs use the rules unless asked, so tests cost nothing and always answer the same.
       DIAGNOSIS_MODEL: bindings.text(mode === "development" ? process.env.DIAGNOSIS_MODEL ?? "" : "@cf/openai/gpt-oss-120b"),
