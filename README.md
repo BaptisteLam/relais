@@ -12,6 +12,8 @@ It keeps every message it accepts, explains why deliveries fail,<br>and publishe
 
 **[Website](https://relaishooks.com)** · **[Live demo](https://relaishooks.com/console)** · [Docs](https://relaishooks.com/docs) · [MCP server](https://relaishooks.com/docs/mcp) · [Results](https://relaishooks.com/reliability)
 
+Designed and built by **[Baptiste Lamidey](https://github.com/BaptisteLam)**
+
 <a href="https://relaishooks.com"><img src="docs/hero.jpg" alt="The Relais home page: Cut the wire. Nothing gets lost. Beside it, a black cube with one slice stuck half-turned and an amber centre, because the wire is cut"></a>
 
 </div>
@@ -166,6 +168,10 @@ TypeScript, React, Tailwind CSS, Cloudflare Workers, Durable Objects, D1 and Wor
 ## En français
 
 Relais livre des webhooks sans jamais perdre un message accepté, même si on le coupe en pleine livraison. Quand une livraison échoue, un diagnostic propose une cause, cite ses preuves et attend votre accord avant de corriger. Son taux de réussite est mesuré sur 40 pannes jamais vues pendant la mise au point, et comparé à de simples règles sans IA.
+
+## Author
+
+**Baptiste Lamidey** · [GitHub](https://github.com/BaptisteLam) · [LinkedIn](https://www.linkedin.com/in/baptiste-lamidey/)
 
 ## License
 
