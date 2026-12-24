@@ -61,7 +61,7 @@ An AI agent can read deliveries, look for the cause and suggest a fix. No tool a
 ## How it works
 
 ```mermaid
-flowchart LR
+flowchart TB
     A[Your app] -->|event| B[(Stored)]
     B --> C[Signed and sent]
     C -->|2xx| D[Delivered]
